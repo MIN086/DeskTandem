@@ -135,12 +135,12 @@ public sealed record DeskSettings
         };
     }
 
-    public string[] StartArguments(string stateDir)
+    public string[] StartArguments()
     {
         Validate();
         if (Width == 0 || Scale == 0) throw new InvalidOperationException("尚未读取主屏参数。");
         List<string> args = ["up", "--no-background-rendering",
-            "--state-dir", stateDir, "--width", Width.ToString(CultureInfo.InvariantCulture),
+            "--width", Width.ToString(CultureInfo.InvariantCulture),
             "--height", Height.ToString(CultureInfo.InvariantCulture), "--scale", Scale.ToString(CultureInfo.InvariantCulture)];
         if (Window == ViewerMode.Hidden) args.Insert(1, "--hidden");
         if (Audio) args.Add("--audio");

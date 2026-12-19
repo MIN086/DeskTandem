@@ -44,6 +44,9 @@ function Build-Viewer {
         if ($text.IndexOf($before) -lt 0 -or $text.IndexOf($before) -ne $text.LastIndexOf($before)) { throw "Unexpected $file.cs" }
         [IO.File]::WriteAllText($path, $text.Replace($before, $after), [Text.UTF8Encoding]::new($false))
     }
+    # Accept --state-dir alongside --channel so MCP and CLI errors share the viewer's log.
+    Set-ViewerSource '..\Cli\AgentCommands' 'or "--lease" or "--channel")' 'or "--lease" or "--channel" or "--state-dir")'
+    Set-ViewerSource '..\Cli\AgentCommands' 'else channel = args[index++];' 'else if (option == "--state-dir") Env.SetStateDirectory(args[index++]); else channel = args[index++];'
     Set-ViewerSource SeatWindow 'sealed class SeatWindow : Form' 'sealed partial class SeatWindow : Form'
     Set-ViewerSource SeatWindow 'ViewOnly = options.StartViewOnly;' 'ConfigureAgentDesk(); ViewOnly = options.StartViewOnly;'
     Set-ViewerSource SeatWindow '_tray.Text = TrayText(null);' '_tray.Text = ManagedViewer ? ProductNames.Name : TrayText(null);'

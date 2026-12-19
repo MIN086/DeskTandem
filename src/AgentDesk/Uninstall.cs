@@ -61,6 +61,7 @@ internal static class Uninstall
             if (!purge) return 0;
 
             stage = 3;
+            SessionLogs.Clean(root, purge: true);
             forget();
             if (!data.Exists) return 0;
             File.Delete(Path.Combine(root, "settings.json"));

@@ -13,9 +13,11 @@
 
 | 数据 | 存放位置或接收者 |
 | --- | --- |
+| 安装目录和桌面快捷方式选择 | 当前账户注册表 `HKEY_CURRENT_USER\Software\DeskTandem` 下的 `InstallDir` 和 `DesktopIcon`。卸载时选择删除个人数据会一并清除。 |
 | 桌面偏好和选中的自启动项 | `%LOCALAPPDATA%\DeskTandem\settings.json` |
 | 临时自启动备份 | `%LOCALAPPDATA%\DeskTandem\startup-backup.json`，可能包含原始启动参数。恢复成功后删除。 |
 | 任务记录 | `%LOCALAPPDATA%\DeskTandem\mcp-v1` 下按主会话编号分目录记录，包含任务名称、客户端名称、状态和失败摘要等。可从任务列表清除已结束的历史。 |
+| 运行日志 | `%LOCALAPPDATA%\DeskTandem\logs\ad-<通道编号>\anode.log`，按最后写入时间保留最近 7 天。可能包含本机路径和错误详情，分享前请检查。卸载时选择删除个人数据可同时清除。 |
 | 保存的 Windows 登录 | 勾选“记住密码”且登录验证成功后，写入本机 Windows 凭据管理器。同一账户运行的其他程序也可能读取。可通过[重新登录](docs/guide.md#登录和记住密码)取消保存。 |
 | 控件文字、窗口标题、命令输出和截图 | 调用对应工具的客户端会收到这些内容。它们还可能被客户端记录或发给模型服务。 |
 

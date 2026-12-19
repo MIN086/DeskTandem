@@ -7,7 +7,7 @@
 [Anode](https://github.com/skulitom/Anode) 提供 Windows 子会话、窗口操作和命令执行能力。并肩桌面使用两份独立的构建产物。
 
 - [便携版准备脚本](tools/Prepare-Anode.ps1)下载 [v0.11.5](https://github.com/skulitom/Anode/releases/tag/v0.11.5)，校验压缩包和可执行文件，提取原版命令行程序及其许可。
-- [查看器构建脚本](tools/Build-Viewer.ps1)下载并校验[固定版本的源码](https://github.com/skulitom/Anode/tree/9580cf53371b78c3950ae34f53c18784ed495877)，在临时目录修改窗口、登录、键盘接管和协助状态处理，编译独立的查看器。查看器保留上游许可。
+- [查看器构建脚本](tools/Build-Viewer.ps1)下载并校验[固定版本的源码](https://github.com/skulitom/Anode/tree/9580cf53371b78c3950ae34f53c18784ed495877)，在临时目录修改窗口、登录、键盘接管和协助状态处理，并让内部命令和 MCP 使用指定的日志目录。编译后的查看器保留上游许可。
 
 两份产物的 Anode 许可原文如下。
 

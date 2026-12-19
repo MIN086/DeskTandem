@@ -7,11 +7,8 @@ using ModelContextProtocol.Protocol;
 internal static class Program
 {
     private static readonly string Root = Path.GetFullPath("..", AppContext.BaseDirectory);
-    private static readonly string Anode = Path.Combine(Root, "anode", "anode.exe");
     internal static readonly string Viewer = Path.Combine(Root, "DeskTandem.Viewer", "anode.exe");
-    private static readonly string RunId = Guid.NewGuid().ToString("N");
-    private static readonly string RunDirectory = "ad-" + RunId[..12];
-    private static string Channel = RunDirectory;
+    private static string Channel = "ad-" + Guid.NewGuid().ToString("N")[..12];
     private static int? residentHost;
     private static readonly int Parent = Process.GetCurrentProcess().SessionId;
     private static ViewerMode windowMode;
@@ -160,6 +157,7 @@ internal static class Program
                 Console.WriteLine("保留的桌面已结束。");
                 return 0;
             }
+            SessionLogs.Clean(DeskSettings.DataDirectory);
             var settings = DeskSettings.Load(DeskSettings.FilePath).With(options).Resolve(DeskSettings.PrimaryDisplay());
             windowMode = settings.Window;
             if (operating)
@@ -240,10 +238,13 @@ internal static class Program
         }
     }
 
-    internal static async Task<McpClient> OpenClient(CancellationToken ct) =>
-        await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
+    private static string[] ChannelArguments(string channel) =>
+        ["--channel", channel, "--state-dir", SessionLogs.DirectoryFor(DeskSettings.DataDirectory, channel)];
+
+    private static Task<McpClient> OpenClient(CancellationToken ct) =>
+        McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
         {
-            Name = "Anode", Command = Anode, Arguments = ["--channel", Channel, "mcp"],
+            Name = "Anode", Command = Viewer, Arguments = [.. ChannelArguments(Channel), "mcp"],
             EnvironmentVariables = new Dictionary<string, string?> { ["ANODE_AGENT_ID"] = "" }
         }), cancellationToken: ct);
 
@@ -271,10 +272,9 @@ internal static class Program
 
     private static Process StartAnode(string[] args, DeskSettings? settings, string command, string? login = null, string? channel = null)
     {
-        var info = new ProcessStartInfo(settings != null ? Viewer : Anode)
+        var info = new ProcessStartInfo(Viewer)
         {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-            ArgumentList = { "--channel", channel ?? Channel }
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
         };
         info.Environment.Remove("AGENTDESK_LOGIN");
         if (settings != null)
@@ -283,7 +283,7 @@ internal static class Program
             info.Environment["AGENTDESK_WINDOW"] = settings.Window.ToString();
             info.Environment["AGENTDESK_VIEWER"] = DeskSettings.ViewerPolicy(command);
         }
-        foreach (var arg in args) info.ArgumentList.Add(arg);
+        foreach (var arg in ChannelArguments(channel ?? Channel).Concat(args)) info.ArgumentList.Add(arg);
         return Process.Start(info) ?? throw new InvalidOperationException("无法启动 Anode。");
     }
 
@@ -327,7 +327,7 @@ internal static class Program
         }
         using var startup = StartupFilter.Begin(StartupItems.Logon, settings.BlockStartup);
         if (work != null) work.DesktopPending = true;
-        using var daemon = StartAnode(settings.StartArguments(Path.Combine(Root, Channel)), settings, command, login);
+        using var daemon = StartAnode(settings.StartArguments(), settings, command, login);
         daemon.BeginOutputReadLine();
         int? owned = null;
         bool failed = false;

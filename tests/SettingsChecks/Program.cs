@@ -39,7 +39,7 @@ internal static partial class Program
             Require(standard.DisplaySummary() == "1920 × 1080，缩放 100%。", "Display preview shows resolution and scale");
             Require(defaults.Resolve((1365, 768, 118)) == standard with { Width = 1364, Height = 768, Scale = 125 },
                 "Odd width and nonstandard DPI");
-            var hidden = standard.StartArguments(@"C:\test dir");
+            var hidden = standard.StartArguments();
             Require(hidden.Contains("--hidden") && hidden.Contains("--no-background-rendering") &&
                 !hidden.Contains("--sign-in") && !hidden.Contains("--clipboard") && !hidden.Contains("--audio"),
                 "Privacy defaults");
@@ -134,12 +134,12 @@ internal static partial class Program
             var saved = DeskSettings.Load(path);
             Require(saved == new DeskSettings { Width = 1780, Height = 960, Scale = 150, Audio = true, Clipboard = true,
                 Window = ViewerMode.Minimized, KeepMinutes = 30 }, "Changes saved at once");
-            Require(!saved.StartArguments(@"C:\test dir").Contains("--hidden"), "Taskbar mode starts visible");
-            Require(!(saved with { Window = ViewerMode.Normal }).StartArguments(@"C:\test dir").Contains("--hidden"),
+            Require(!saved.StartArguments().Contains("--hidden"), "Taskbar mode starts visible");
+            Require(!(saved with { Window = ViewerMode.Normal }).StartArguments().Contains("--hidden"),
                 "Normal mode starts visible");
-            var custom = saved.Resolve((2560, 1440, 100)).StartArguments(@"C:\test dir");
-            Require(custom.SequenceEqual(new[] { "up", "--no-background-rendering", "--state-dir",
-                @"C:\test dir", "--width", "1780", "--height", "960", "--scale", "150", "--audio", "--clipboard" }),
+            var custom = saved.Resolve((2560, 1440, 100)).StartArguments();
+            Require(custom.SequenceEqual(new[] { "up", "--no-background-rendering",
+                "--width", "1780", "--height", "960", "--scale", "150", "--audio", "--clipboard" }),
                 "Settings to Anode arguments");
             using (var form = Open())
             {

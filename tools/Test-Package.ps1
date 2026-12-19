@@ -13,7 +13,10 @@ $setup = Join-Path $package $name
 $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
 if ((Get-Content -LiteralPath "$package\SHA256SUMS.txt") -ne "$hash  $name") { throw 'Bad checksum.' }
 $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MIN086.DeskTandem_is1'
-if (Test-Path -LiteralPath $registration) { throw 'An installation already exists. Use a clean test account.' }
+$preferences = 'HKCU:\Software\DeskTandem'
+if ((Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $preferences)) {
+    throw 'An installation or saved installer preferences exist. Use a clean test account.'
+}
 $install = Join-Path "$root\artifacts" ("test install " + [Guid]::NewGuid().ToString('N'))
 $command = "$install\DeskTandem\DeskTandem.exe"
 $uninstall = "$install\unins000.exe"
@@ -26,6 +29,11 @@ function Invoke-SetupTest([string]$File, [string]$Options, [switch]$ExpectFailur
     if (($proc.ExitCode -eq 0) -eq [bool]$ExpectFailure) { throw "Unexpected exit code $($proc.ExitCode) for $File" }
 }
 
+function Test-Preferences {
+    $saved = Get-ItemProperty -LiteralPath $preferences
+    if ($saved.InstallDir -ne $install -or $saved.DesktopIcon -ne 0) { throw 'Incorrect installation preferences.' }
+}
+
 function Test-Signature([string]$Path) {
     $auth = Get-AuthenticodeSignature -LiteralPath $Path
     if ($Signed) {
@@ -34,13 +42,36 @@ function Test-Signature([string]$Path) {
     } elseif ($auth.Status -ne 'NotSigned') { throw "Unexpected signature: $Path" }
 }
 
-function Test-ActiveServer {
-    $info = New-Object Diagnostics.ProcessStartInfo $command, 'mcp --desktop --no-prompt'
+function Start-TestServer([string]$File, [string]$Arguments) {
+    $info = New-Object Diagnostics.ProcessStartInfo $File, $Arguments
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
-    $server = [Diagnostics.Process]::Start($info)
+    return [Diagnostics.Process]::Start($info)
+}
+
+function Test-ChannelLog {
+    $channel = 'ad-' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
+    $state = Join-Path "$root\artifacts" "test logs $channel"
+    $log = Join-Path $state 'anode.log'
+    if (Test-Path -LiteralPath $state) { throw 'Unexpected log directory.' }
+    $server = Start-TestServer "$install\DeskTandem.Viewer\anode.exe" "--channel $channel --state-dir `"$state`" mcp"
+    try {
+        $server.StandardInput.Close()
+        if (!$server.WaitForExit(15000) -or $server.ExitCode -ne 0 -or
+            !(Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern 'MCP server starting') -or
+            (Test-Path -LiteralPath "$env:LOCALAPPDATA\Anode-$channel")) { throw 'Unexpected MCP log location.' }
+        Write-Output 'MCP wrote its log only to the designated directory.'
+    } finally {
+        $server.Dispose()
+        if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log }
+        if (Test-Path -LiteralPath $state) { [IO.Directory]::Delete($state) }
+    }
+}
+
+function Test-ActiveServer {
+    $server = Start-TestServer $command 'mcp --desktop --no-prompt'
     try {
         $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"installer-test","version":"1"}}}')
         $reply = $server.StandardOutput.ReadLineAsync()
@@ -64,6 +95,7 @@ try {
     Invoke-SetupTest $setup $options
     $entry = Get-ItemProperty -LiteralPath $registration
     if ($entry.InstallLocation.TrimEnd('\') -ne $install -or $entry.DisplayVersion -ne $version) { throw 'Installation mismatch.' }
+    Test-Preferences
     Set-Content -LiteralPath $marker -Value 'keep' -Encoding Ascii
     foreach ($exe in $command,"$install\DeskTandem\DeskTandem.Settings.exe","$install\DeskTandem.Viewer\anode.exe",$uninstall) {
         Test-Signature $exe
@@ -72,6 +104,7 @@ try {
         throw 'Upstream CLI changed.'
     }
     if ((& $command --version) -ne $version -or $LASTEXITCODE) { throw 'Incorrect CLI version.' }
+    Test-ChannelLog
     Test-ActiveServer
     if (!$Signed) {
         # Mark the old UI binary, then lock a later file against replacement during the upgrade.
@@ -91,11 +124,18 @@ try {
         if ((Get-FileHash -LiteralPath $ui).Hash -ne $before) { throw 'Failed upgrade did not restore the previous UI.' }
         Write-Output 'Failed upgrade restored the previous executable.'
     }
-    Invoke-SetupTest $setup $options
+    Invoke-SetupTest $setup "$silent /NOICONS"
     if ((& $command --version) -ne $version -or $LASTEXITCODE) { throw 'Upgrade failed.' }
+    Test-Preferences
     if (!$Signed -and (Get-FileHash -LiteralPath $ui).Hash -eq $before) { throw 'Reinstall did not repair the UI.' }
 } finally {
-    if (Test-Path -LiteralPath $uninstall) { Invoke-SetupTest $uninstall $silent }
+    if (Test-Path -LiteralPath $uninstall) {
+        Invoke-SetupTest $uninstall $silent
+        Test-Preferences
+        Remove-ItemProperty -LiteralPath $preferences -Name 'InstallDir','DesktopIcon'
+        $key = Get-Item -LiteralPath $preferences
+        if (!$key.ValueCount -and !$key.SubKeyCount) { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('Software\DeskTandem') }
+    }
 }
 if ((Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $command) -or
     (Get-Content -LiteralPath $marker) -ne 'keep') { throw 'Uninstall did not preserve the correct files.' }

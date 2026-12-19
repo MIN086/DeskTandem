@@ -1,5 +1,7 @@
 ﻿#define Product "并肩桌面"
 #define Executable "DeskTandem\DeskTandem.Settings.exe"
+#define Preferences "Software\DeskTandem"
+#define DesktopTask 'Name: "desktopicon"; Description: "创建桌面快捷方式(&D)"'
 [Setup]
 AppId=MIN086.DeskTandem
 AppName={#Product}
@@ -9,8 +11,8 @@ AppPublisherURL=https://github.com/MIN086/DeskTandem
 AppSupportURL=https://github.com/MIN086/DeskTandem/issues
 VersionInfoVersion={#ProductVersion}.0
 VersionInfoProductName=DeskTandem
-DefaultDirName={localappdata}\Programs\DeskTandem
-DisableDirPage=yes
+DefaultDirName={reg:HKCU\{#Preferences},InstallDir|{localappdata}\Programs\DeskTandem}
+DisableDirPage=auto
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 PrivilegesRequired=lowest
@@ -42,7 +44,14 @@ UninstallAppRunningError=请先结束桌面任务，关闭 %1 和连接它的智
 ConfirmUninstall=要卸载 %1 并移除指向本安装目录的个人智能体接入项吗？项目共享配置会保留。
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式(&D)"; Flags: unchecked
+; Set the initial state before Inno applies upgrade and command-line choices.
+{#DesktopTask}; Check: RememberedDesktopIcon
+{#DesktopTask}; Check: not RememberedDesktopIcon; Flags: unchecked
+
+[Registry]
+Root: HKCU; Subkey: "{#Preferences}"; ValueName: "InstallDir"; ValueType: string; ValueData: "{app}"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "{#Preferences}"; ValueName: "DesktopIcon"; ValueType: dword; ValueData: "1"; Tasks: desktopicon
+Root: HKCU; Subkey: "{#Preferences}"; ValueName: "DesktopIcon"; ValueType: dword; ValueData: "0"; Tasks: not desktopicon
 
 [Files]
 Source: "{#Payload}\DeskTandem\DeskTandem.exe"; DestDir: "{app}\DeskTandem"; Flags: ignoreversion
@@ -64,6 +73,13 @@ Filename: "{app}\{#Executable}"; Description: "打开并肩桌面(&O)"; Flags: n
 function WTSIsChildSessionsEnabled(var Enabled: Integer): Integer;
   external 'WTSIsChildSessionsEnabled@wtsapi32.dll stdcall delayload setuponly';
 
+function RememberedDesktopIcon: Boolean;
+var
+  Value: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKCU, '{#Preferences}', 'DesktopIcon', Value) and (Value = 1);
+end;
+
 procedure InitializeWizard;
 var
   Disabled: Cardinal;
@@ -78,7 +94,7 @@ end;
 
 var
   Backup: array[0..3] of String;
-  Installing: Boolean;
+  Installing, RemoveOldIcon: Boolean;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -106,6 +122,25 @@ begin
   end;
 end;
 
+procedure RemoveDesktopShortcut;
+var
+  Path: String;
+  Shell, Link: Variant;
+begin
+  Path := ExpandConstant('{userdesktop}\{#Product}.lnk');
+  if not FileExists(Path) then Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(Path);
+    if (CompareText(Link.TargetPath, ExpandConstant('{app}\{#Executable}')) <> 0) or
+       (Link.Arguments <> '') then Exit;
+    if DeleteFile(Path) then Exit;
+  except
+    Log(GetExceptionMessage);
+  end;
+  SuppressibleMsgBox('未能移除桌面快捷方式，请手动检查。', mbInformation, MB_OK, IDOK);
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step = ssInstall then
@@ -115,9 +150,15 @@ begin
       SuppressibleMsgBox('并肩桌面已重新启动，请先关闭再安装。', mbError, MB_OK, IDOK);
       Abort;
     end;
+    RemoveOldIcon := RememberedDesktopIcon and not WizardIsTaskSelected('desktopicon') and
+      FileExists(ExpandConstant('{app}\{#Executable}'));
     Installing := True;
   end;
-  if Step = ssPostInstall then Installing := False;
+  if Step = ssPostInstall then
+  begin
+    Installing := False;
+    if RemoveOldIcon then RemoveDesktopShortcut;
+  end;
 end;
 
 procedure DeinitializeSetup;
@@ -134,20 +175,34 @@ begin
   end;
 end;
 
+var
+  PurgeData: Boolean;
+
+procedure InitializeUninstallProgressForm;
+var
+  Choice: Integer;
+begin
+  if UninstallSilent then Exit;
+  { Ask before the progress form is shown so it cannot take focus from the default button. }
+  Choice := MsgBox('同时删除此 Windows 账户的安装偏好、设置、任务历史、运行日志和保存的登录凭据吗？' + #13#10 +
+    '所有副本共用这些数据。选择“否”保留，选择“取消”退出卸载。', mbConfirmation, MB_YESNOCANCEL or MB_DEFBUTTON2);
+  if (Choice <> IDYES) and (Choice <> IDNO) then Abort;
+  PurgeData := Choice = IDYES;
+end;
+
+function RemovePreference(Name: String): Boolean;
+begin
+  Result := not RegValueExists(HKCU, '{#Preferences}', Name) or RegDeleteValue(HKCU, '{#Preferences}', Name);
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
-  Choice, Code: Integer;
+  Code: Integer;
   Args, Problem: String;
 begin
   if Step <> usUninstall then Exit;
   Args := 'uninstall';
-  if not UninstallSilent then
-  begin
-    Choice := MsgBox('同时删除此 Windows 账户的设置、任务历史和保存的登录凭据吗？' + #13#10 +
-      '所有副本共用这些数据。选择“否”保留，选择“取消”退出卸载。', mbConfirmation, MB_YESNOCANCEL or MB_DEFBUTTON2);
-    if Choice = IDCANCEL then Abort;
-    if Choice = IDYES then Args := Args + ' --purge';
-  end;
+  if PurgeData then Args := Args + ' --purge';
   CreateMutex('Local\DeskTandem.Uninstall.v1');
   if CheckForMutexes('Local\DeskTandem.InUse.v1') then
   begin
@@ -157,7 +212,11 @@ begin
   if not Exec(ExpandConstant('{app}\DeskTandem\DeskTandem.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Problem := '无法运行卸载检查。请修复安装后重试。'
   else case Code of
-    0: Exit;
+    0: begin
+      if not PurgeData then Exit;
+      if RemovePreference('InstallDir') and RemovePreference('DesktopIcon') then Exit;
+      Problem := '未能清除安装偏好，请检查当前账户的注册表权限。';
+    end;
     2: Problem := '无法移除智能体接入项。请在设置中检查客户端命令行和注册状态后重试。';
     3: Problem := '个人数据未能全部清理。请检查用户目录和凭据管理器。';
   else
