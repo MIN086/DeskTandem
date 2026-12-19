@@ -28,12 +28,11 @@ internal static partial class Program
         Require(list.AccessibleRole == AccessibleRole.List && (int)accessible.get_accRole(0) == (int)AccessibleRole.List &&
             accessible.get_accName(0) == "任务" && accessible.accChildCount == list.Items.Count,
             "Task list reports its role and exact count without the header");
-        if (position == 0) return;
         var row = list.Items[position - 1];
         Require(Equals(accessible.accSelection, position) &&
             (int)accessible.get_accRole(position) == (int)AccessibleRole.ListItem &&
             accessible.get_accName(position) == row.Text &&
-            accessible.get_accDescription(position)?.Contains(row.SubItems[1].Text) == true,
+            (row.Tag == null || accessible.get_accDescription(position)?.Contains(row.SubItems[1].Text) == true),
             $"Task row {position} reports its one-based position, title and other columns");
     }
 
@@ -148,10 +147,24 @@ internal static partial class Program
             var recover = buttons["重新接收任务"];
             var end = buttons["结束桌面"];
             var assist = buttons["协助操作"];
+            void CheckEmptyTasks()
+            {
+                Require(list.Items.Count == 1 && list.FocusedItem == list.Items[0] &&
+                    list.Items[0] is { Text: "暂无任务", Tag: null } && details.Text.Contains("Alt+P"),
+                    "An empty list has one focused placeholder and keeps the setup hint");
+                CheckTaskPosition(list, 1);
+                Require(list.AccessibilityObject.GetChild(0)?.Name == "暂无任务",
+                    "The WinForms accessibility provider exposes the empty row");
+                Require(!stop.Enabled && !assist.Enabled && !buttons["查看桌面"].Enabled && !menu[1].Enabled &&
+                    form.Diagnostics().Contains("任务历史 0 项"), "The placeholder is not a task or history entry");
+            }
             Require(form.Text == ProductNames.Name && form.ActiveControl == list && list.View == View.Details &&
-                !list.MultiSelect && list.Columns.Count == 5 && list.Items.Count == 0 && details.Text.Contains("Alt+P") &&
-                !stop.Enabled && !end.Enabled && !recover.Enabled && form.CancelButton == buttons["关闭"], "Empty task window");
-            CheckTaskPosition(list, 0);
+                !list.MultiSelect && list.Columns.Count == 5 && !end.Enabled && !recover.Enabled &&
+                form.CancelButton == buttons["关闭"], "Empty task window");
+            CheckEmptyTasks();
+            var placeholder = list.Items[0];
+            Require(Shortcut(form, Keys.Enter) && form.ActiveControl == list && viewed == null &&
+                Shortcut(form, Keys.F5) && list.FocusedItem == placeholder, "Enter is inert and refresh keeps the empty row");
             Require(controls.Where(c => c.TabStop && c is ListView or Button or TextBox).Select(c => c.AccessibleName)
                 .SequenceEqual(["任务", "查看桌面", "协助操作", "停止任务", "结束桌面", "重新接收任务", "任务详情",
                     "设置", "关闭"]) &&
@@ -178,7 +191,7 @@ internal static partial class Program
             worker.Ready(new TaskDesktop(7, false, "1600 × 900，缩放 125%", "ad-test", 11));
             _ = form.RefreshTask();
             WaitForRefresh(form);
-            Require(list.SelectedIndices[0] == 0 && list.Items[0].Text == "验证桌面窗口" &&
+            Require(list.Items.Count == 1 && list.SelectedIndices[0] == 0 && list.Items[0].Text == "验证桌面窗口" &&
                 list.Items[0].SubItems[1].Text == "Codex" && details.Text.Contains("1600 × 900") &&
                 ReadStatus().Contains("子会话 7（一次性桌面）") && stop.Enabled && !assist.Enabled && viewed == null,
                 "Selecting a running task only shows its details");
@@ -349,6 +362,9 @@ internal static partial class Program
             form.Confirm = (_, _) => true;
             Require(Shortcut(form, Keys.Alt | Keys.E) && ended == 1 && !end.Enabled && ReadStatus().Contains("没有"),
                 "End idle desktop");
+            Require(Shortcut(form, Keys.Alt | Keys.I) && Shortcut(form, Keys.Alt | Keys.B) && form.ActiveControl == list,
+                "Clearing the last history entries leaves focus on the list");
+            CheckEmptyTasks();
             form.Size = form.MinimumSize;
             CheckLayout(form);
             form.Scale(new SizeF(1.5f, 1.5f));

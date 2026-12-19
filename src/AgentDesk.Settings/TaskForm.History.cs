@@ -7,6 +7,7 @@ internal sealed partial class TaskForm
 {
     private TaskRow? live;
     private TaskRow[] history = [];
+    private bool NoTasks => live == null && history.Length == 0;
     private TaskRow? Selected => tasks.SelectedItems.Count == 1 ? tasks.SelectedItems[0].Tag as TaskRow : null;
     private DateTime historyStamp;
     private bool syncing, clearing;
@@ -66,6 +67,12 @@ internal sealed partial class TaskForm
 
     private void RebuildList()
     {
+        // An empty ListView has no row to announce. Keep the untagged placeholder stable across refreshes.
+        if (NoTasks && tasks.Items.Count == 1 && tasks.Items[0].Tag == null)
+        {
+            SelectFirst();
+            return;
+        }
         var selected = Selected?.Id;
         var now = DateTime.UtcNow;
         ListViewItem? restore = null;
@@ -73,6 +80,7 @@ internal sealed partial class TaskForm
         try
         {
             tasks.Items.Clear();
+            if (NoTasks) tasks.Items.Add("暂无任务");
             if (live != null) Add(live);
             foreach (var row in history)
                 if (row.Id != live?.Id) Add(row);
@@ -108,7 +116,7 @@ internal sealed partial class TaskForm
         bool idle = CanReadResident && kept is { State: "idle" } && taskError == null;
         bool waiting = live?.Entry.View.Status == "waiting_for_user";
         bool canView = selectedLive && live!.CanView;
-        string info = row?.Details() ?? taskError ?? (tasks.Items.Count == 0
+        string info = row?.Details() ?? taskError ?? (NoTasks
             ? "暂无任务。按 Alt+P 打开设置，接入智能体后请它在并肩桌面中执行任务。"
             : "请选择一项任务。");
         if (details.Text != info)
