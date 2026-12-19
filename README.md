@@ -6,9 +6,17 @@
 
 **两个桌面使用同一个 Windows 账户。** 子会话有自己的窗口和输入焦点，但可以访问你的文件、网络和用户配置。改写同一个工作目录会影响主桌面。只接入可信的智能体，运行不可信的软件请使用独立的隔离环境。[了解共享范围和风险](SECURITY.md)
 
+## 使用安装包
+
+需要 x64 版 Windows 10 或 11 专业版、企业版或教育版。家庭版缺少所需的远程桌面主机支持，详见 [Anode 的系统要求](https://github.com/skulitom/Anode/tree/9580cf53371b78c3950ae34f53c18784ed495877)。
+
+1. 在 [Releases](https://github.com/MIN086/DeskTandem/releases) 下载 `DeskTandem-版本号-win-x64-setup.exe` 和 `SHA256SUMS.txt`。如果还没有发布版本，可以[从源码构建](#从源码开始)。Actions 中标有 `unsigned` 的文件仅供测试。
+2. [核对签名与校验值](docs/release.md#验证下载)，运行安装程序。安装到当前 Windows 账户，自带 .NET 运行库。安装程序不会启用远程桌面或自动接入智能体。
+3. 按[首次配置](docs/guide.md#首次配置)检查环境，从开始菜单打开“并肩桌面”，然后[连接智能体](#连接智能体)。
+
 ## 从源码开始
 
-准备 x64 版 Windows 10 或 11 专业版、企业版或教育版，安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。需要 Windows PowerShell、`curl.exe` 和能访问 GitHub、NuGet 的网络。Windows 家庭版缺少所需的远程桌面主机支持，详见 [Anode 的系统要求](https://github.com/skulitom/Anode/tree/9580cf53371b78c3950ae34f53c18784ed495877)。
+开发者还需安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，准备 Windows PowerShell、`curl.exe` 和能访问 GitHub、NuGet 的网络。
 
 在 PowerShell 中进入准备用来存放项目的目录，用 Git 获取源码。
 
@@ -33,7 +41,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Build.ps1
 
 看到“会话保护自检通过”即可继续。检查不会登录或关闭已有桌面。如果已有子会话在使用，等它结束后再检查。如果提示环境未就绪，先看[首次配置与故障处理](docs/guide.md#首次配置)。构建和检查都不会自动开启远程桌面。
 
-### 连接智能体
+## 连接智能体
+
+安装版从开始菜单打开。自行构建时，在项目根目录运行以下命令。
 
 ```powershell
 .\artifacts\DeskTandem\DeskTandem.exe
@@ -53,7 +63,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Build.ps1
 - **收到协助请求**　在查看器按 **Ctrl+Alt+G** 接管。按 **Ctrl+Alt+F10** 只释放键鼠，按 **Ctrl+Alt+F11** 完成协助并让智能体继续。
 - **需要停止任务**　在主窗口按 **Alt+S**。一次性桌面中的未保存内容可能丢失。
 
-[用户指南与键盘操作](docs/guide.md) · [MCP 工具与调用示例](docs/mcp.md) · [开发、测试与计划](CONTRIBUTING.md) · [安全与问题报告](SECURITY.md)
+[用户指南与键盘操作](docs/guide.md) · [MCP 工具与调用示例](docs/mcp.md) · [开发和验证](CONTRIBUTING.md) · [打包与发布](docs/release.md) · [安全与问题报告](SECURITY.md)
 
 ## 许可证
 

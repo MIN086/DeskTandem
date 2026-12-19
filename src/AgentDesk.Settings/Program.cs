@@ -8,6 +8,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        using var running = new Mutex(false, ProductNames.InUse);
+        if (Uninstall.InProgress) return 1;
         if (args is ["--startup", var token])
         {
             try

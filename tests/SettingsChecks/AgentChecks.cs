@@ -157,6 +157,14 @@ internal static partial class Program
         var project = new AgentEntry("desktandem", @"C:\Old\DeskTandem.exe", ["mcp", "--desktop", "--no-prompt"],
             Scope: @"E:\Work", Shared: true);
         var original = found[1].Client with { Entries = [project] };
+        actual = original with { Entries = [project with { Command = installed }, ok with { Name = "other",
+            Command = @"C:\Other\DeskTandem.exe" }, ok with { Command = installed.ToUpperInvariant() }] };
+        calls.Clear();
+        AgentClients.Change(actual, false, () => actual, Run, CancellationToken.None, installationOnly: true)
+            .GetAwaiter().GetResult();
+        Require(calls.SequenceEqual(["claude.exe mcp remove desktandem --scope user @"]) &&
+            actual.Ours.Length == 2 && actual.Ours.All(e => !e.FromInstallation),
+            "Uninstall preserves another installation and shared project entries");
         var merged = AgentClients.Replacement(found[1].Client);
         Require(merged.Scope == null && merged.Args.Contains("--no-prompt"), "Merging scopes keeps unattended login");
         Change(original, true, @"claude.exe mcp remove desktandem --scope project @E:\Work",

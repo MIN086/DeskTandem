@@ -1,0 +1,50 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Prepare Inno Setup
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe'
+          curl.exe --disable --fail --location --proto '=https' --proto-redir '=https' --silent --show-error --retry 2 --max-time 180 --output $setup $url
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $setup).Hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') {
+              throw 'Inno Setup download or checksum failed.'
+          }
+          $argsList = '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR="' + $env:RUNNER_TEMP + '\inno"'
+          $process = Start-Process -FilePath $setup -ArgumentList $argsList -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode) { throw 'Inno Setup installation failed.' }
+      - name: Check and build unsigned installer
+        run: .\tools\Package.ps1 -Compiler "$env:RUNNER_TEMP\inno\ISCC.exe"
+      - name: Test installation, MCP, upgrade and removal
+        run: .\tools\Test-Package.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DeskTandem-win-x64-unsigned
+          path: |
+            artifacts/packages/*/unsigned/*-unsigned.exe
+            artifacts/packages/*/unsigned/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

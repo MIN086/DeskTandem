@@ -49,6 +49,6 @@ SOFTWARE.
 | 系统组件 | System.ServiceProcess.ServiceController 10.0.14、System.Numerics.Tensors 9.0.0 | MIT，Microsoft Corporation |
 | 运行环境 | [.NET 10](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT) 与 [Windows Desktop](https://github.com/dotnet/winforms/blob/main/LICENSE.TXT) | MIT，另含第三方声明 |
 
-## 发布程序包前
+## 安装包中的许可文件
 
-查看器为 Windows x64 自包含构建。分发程序包时请按实际包含的文件核对运行库、上游程序及其传递依赖，随包保留相应许可证、版权和第三方声明，包括 Anode 两个目录中的 `LICENSE` 和适用的 Apache 许可文本。此清单描述源码构建所用的组件，二进制发布清单应在打包时核对。
+安装包自带 Windows x64 运行库。安装根目录下的 `licenses` 文件夹包含本声明、项目 MIT 许可、[Apache License 2.0 全文](licenses/Apache-2.0.txt)以及构建所用的 .NET 和 Windows Desktop 运行库许可与第三方声明。`anode` 和 `DeskTandem.Viewer` 分别保留上游的 `LICENSE`。上表中的 MIT 组件沿用各自的版权声明与 MIT 许可条款。

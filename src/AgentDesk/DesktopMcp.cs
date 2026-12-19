@@ -73,7 +73,7 @@ internal sealed class DesktopMcp(bool noPrompt, McpTasks tasks)
         var service = new DesktopMcp(unattended, new McpTasks());
         var options = new McpServerOptions
         {
-            ServerInfo = new Implementation { Name = "desktandem", Version = "1.0.0" },
+            ServerInfo = new Implementation { Name = "desktandem", Version = ProductNames.Version },
             Handlers = new McpServerHandlers
             {
                 ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult { Tools = General }),

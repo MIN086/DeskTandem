@@ -56,6 +56,15 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
+        if (args is ["--version"])
+        {
+            Console.WriteLine(ProductNames.Version);
+            return 0;
+        }
+        if (args is ["uninstall"] or ["uninstall", "--purge"])
+            return await Uninstall.Run(args.Length == 2);
+        using var running = new Mutex(false, ProductNames.InUse);
+        if (Uninstall.InProgress) return 1;
         if (args.Length == 0)
         {
             try

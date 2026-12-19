@@ -10,6 +10,7 @@ internal static partial class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        CheckUninstall();
         string path = Path.Combine(AppContext.BaseDirectory, $"settings-{Guid.NewGuid():N}.json");
         try
         {

@@ -6,20 +6,29 @@
 
 ## 首次配置
 
-完成[源码构建](../README.md#从源码开始)后，在项目根目录运行环境检查。如果检查失败，先查看 Anode 列出的具体原因。
+安装版在 PowerShell 中进入程序目录。若使用[源码构建](../README.md#从源码开始)，改为进入项目根目录下的 `artifacts` 文件夹。
 
 ```powershell
-.\artifacts\DeskTandem\DeskTandem.exe check
-.\artifacts\anode\anode.exe doctor
+Set-Location -LiteralPath "$env:LOCALAPPDATA\Programs\DeskTandem"
+.\DeskTandem\DeskTandem.exe check
+.\anode\anode.exe doctor
 ```
 
 - **已经有桌面在用**　等待当前任务完成。保留的桌面空闲时可以直接接下一项任务。如果需要重新检查环境，先保存其中的工作，再在主窗口按 Alt+E 结束空闲桌面。
 - **远程桌面主机或子会话未启用**　先核对 [Windows 版本与网络访问范围](https://learn.microsoft.com/zh-cn/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access)。公司管理的电脑请遵守管理员的配置。
 - **缺少文件或工具**　检查三个输出文件夹是否同级，核对构建有没有报错。不要把另一个版本的 `anode.exe` 单独替换进去。
 
-**只有需要改变系统配置时**，才考虑运行 `.\artifacts\anode\anode.exe setup`。请先阅读 [Anode 对系统的更改](https://github.com/skulitom/Anode/blob/9580cf53371b78c3950ae34f53c18784ed495877/docs/SECURITY.md#what-anode-setup-changes)。该命令需要管理员授权，会启用远程桌面和子会话，可能重启远程桌面服务并断开现有连接。网络能否访问监听端口取决于防火墙等配置。请在本机操作，确认影响后再执行。配置后重新运行 `check`。
+**只有需要改变系统配置时**，才考虑运行 `.\anode\anode.exe setup`。请先阅读 [Anode 对系统的更改](https://github.com/skulitom/Anode/blob/9580cf53371b78c3950ae34f53c18784ed495877/docs/SECURITY.md#what-anode-setup-changes)。该命令需要管理员授权，会启用远程桌面和子会话，可能重启远程桌面服务并断开现有连接。网络能否访问监听端口取决于防火墙等配置。请在本机操作，确认影响后再执行。配置后重新运行 `check`。
 
 接入智能体时使用并肩桌面的设置页。`anode configure` 会注册上游自己的工具，请跳过这一步。
+
+## 升级和卸载
+
+先保存工作、结束任务和空闲桌面，再退出并肩桌面及连接它的智能体。即使没有任务，客户端也可能保持 MCP 连接。遇到中断的任务或自启动恢复提示时，请先在原程序中处理。
+
+- **升级**　直接运行新版安装程序，沿用原路径、设置和接入项。若安装被中断且原程序无法启动，请重新运行原版本安装包修复。
+- **卸载**　在 Windows 的“已安装的应用”中选择并肩桌面。卸载程序会尝试通过客户端命令行移除指向此安装位置的个人接入项。其他路径、项目共享的 `.mcp.json` 和手动配置的其他客户端需要自行检查。
+- **个人数据**　询问是否删除时，默认选择“否”。选择“是”会清理当前账户的设置、任务历史和并肩桌面保存的登录凭据。这些数据与源码构建的副本共用。静默卸载保留这些数据。卸载不会关闭 Windows 远程桌面或更改防火墙。
 
 ## 登录和记住密码
 
@@ -83,11 +92,12 @@
 
 ## 命令行速查
 
-在 `artifacts\DeskTandem` 目录打开 PowerShell。需要确认的操作（例如注销桌面）建议从主窗口执行。
+安装版在 `%LOCALAPPDATA%\Programs\DeskTandem\DeskTandem` 目录打开 PowerShell。源码版使用 `artifacts\DeskTandem`。需要确认的操作（例如注销桌面）建议从主窗口执行。
 
 | 命令 | 作用 |
 | --- | --- |
 | `.\DeskTandem.exe` | 打开任务列表 |
+| `.\DeskTandem.exe --version` | 查看版本号 |
 | `.\DeskTandem.Settings.exe --settings` | 直接打开设置 |
 | `.\DeskTandem.exe check` | 检查环境、桌面占用、自启动项和底层工具 |
 | `.\DeskTandem.exe login` | 打开登录框，创建并注销一次验证用的子会话 |

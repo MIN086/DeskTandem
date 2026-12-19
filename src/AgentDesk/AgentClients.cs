@@ -10,6 +10,8 @@ internal sealed record AgentEntry(string Name, string Command, string[] Args, bo
     bool Shared = false)
 {
     internal bool IsDeskTandem => string.Equals(Path.GetFileName(Command), ProductNames.CommandFile, StringComparison.OrdinalIgnoreCase);
+    internal bool FromInstallation => !Shared && IsDeskTandem && Path.IsPathFullyQualified(Command) &&
+        string.Equals(Path.GetFullPath(Command), AgentClients.Installed, StringComparison.OrdinalIgnoreCase);
     internal string Title => Scope == null ? Name : Shared ? $"{Name}（项目 {Scope} 的 .mcp.json）" : $"{Name}（仅项目 {Scope}）";
 }
 
@@ -330,8 +332,16 @@ internal static class AgentClients
     internal static Task Change(AgentClient client, bool register, CancellationToken ct) =>
         Task.Run(() => Change(client, register, () => Read().Single(c => c.Name == client.Name), RunCli, ct), ct);
 
+    internal static async Task UnregisterInstallation()
+    {
+        foreach (var client in Read())
+            if (client.Ours.Any(e => e.FromInstallation))
+                await Change(client, false, () => Read().Single(c => c.Name == client.Name), RunCli, CancellationToken.None,
+                    installationOnly: true);
+    }
+
     internal static async Task Change(AgentClient client, bool register, Func<AgentClient> read,
-        Func<string, string[], string?, CancellationToken, Task> run, CancellationToken ct)
+        Func<string, string[], string?, CancellationToken, Task> run, CancellationToken ct, bool installationOnly = false)
     {
         if (!client.CanChange) throw new InvalidOperationException(client.Error ?? $"未找到 {client.Name} 命令行。");
         if (register && client.Conflict != null) throw new InvalidOperationException("同名配置已被其他服务占用。");
@@ -394,7 +404,8 @@ internal static class AgentClients
                 }
             }
             foreach (var entry in remaining.ToArray())
-                if (replacement == null || !SameSlot(entry, replacement)) await Remove(entry);
+                if ((!installationOnly || entry.FromInstallation) && (replacement == null || !SameSlot(entry, replacement)))
+                    await Remove(entry);
             Recheck();
         }
         catch (Exception ex) when (removed.Count != 0)
