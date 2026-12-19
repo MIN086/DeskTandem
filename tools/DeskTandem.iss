@@ -34,7 +34,7 @@ AppVerName={#Product} {#ProductVersion}（未签名测试版）
 #endif
 
 [Languages]
-Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "zh"; MessagesFile: "{#Payload}\ChineseSimplified.isl"
 
 [Messages]
 SetupAppRunningError=请先结束桌面任务，关闭 %1 和连接它的智能体，再按确定继续安装。

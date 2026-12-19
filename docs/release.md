@@ -22,7 +22,7 @@ $signature.TimeStamperCertificate.Subject
 
 [构建工作流](../.github/workflows/build.yml)在主分支推送、拉取请求、`v*` 标签和手动运行时触发。Windows 作业只需仓库读取权限，在临时环境安装校验过的 Inno Setup，运行项目检查、打包和安装测试。成功后在 Actions 保留 `DeskTandem-win-x64-unsigned` 产物 14 天。GitHub 不接触签名服务，也不会创建 Release。
 
-本机需要 Windows x64、Windows PowerShell 5.1、.NET 10 SDK、Inno Setup 6.7.3（含简体中文语言文件）及[源码构建依赖](../README.md#从源码开始)。在项目根目录运行以下命令。若编译器安装在其他目录，给第一条命令追加 `-Compiler "路径\ISCC.exe"`。
+本机需要 Windows x64、Windows PowerShell 5.1、.NET 10 SDK、Inno Setup 6.7.3 及[源码构建依赖](../README.md#从源码开始)。打包时自动下载并校验[同版本的简体中文语言文件](https://github.com/jrsoftware/issrc/blob/4adf37ed7f3fd2bd11c6836ba056e3de170fbabf/Files/Languages/Unofficial/ChineseSimplified.isl)。在项目根目录运行以下命令。若编译器安装在其他目录，给第一条命令追加 `-Compiler "路径\ISCC.exe"`。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Package.ps1
