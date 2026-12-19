@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>DeskTandem.Settings</AssemblyName>
+    <Product>并肩桌面（DeskTandem）</Product>
+    <AssemblyTitle>并肩桌面</AssemblyTitle>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AgentDesk\AgentDesk.csproj" />
+    <InternalsVisibleTo Include="SettingsChecks" />
+  </ItemGroup>
+</Project>

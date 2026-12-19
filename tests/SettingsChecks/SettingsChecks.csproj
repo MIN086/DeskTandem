@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\AgentDesk.Viewer\AssistKeys.cs" Link="AssistKeys.cs" />
+    <Compile Include="..\..\src\AgentDesk.Viewer\ViewerSummary.cs" Link="ViewerSummary.cs" />
+    <Compile Include="..\..\src\AgentDesk.Viewer\LoginWindow.cs" Link="LoginWindow.cs" />
+    <ProjectReference Include="..\..\src\AgentDesk.Settings\AgentDesk.Settings.csproj" />
+  </ItemGroup>
+</Project>
