@@ -70,7 +70,7 @@ internal sealed class StartupItems(string runKey, string folder, string work, st
                 if (!item.ValidName() || !Enabled(item, state) || Read(item, state) is not byte[] bytes) return;
                 // A direct launch cannot preserve the RunAsUser flag of a shell link.
                 if (shortcut && (bytes.Length < 76 || (BitConverter.ToUInt32(bytes, 20) & 0x2000) != 0)) return;
-                var start = shortcut ? ReadLink(Path.Combine(folder, name)) : ReadRun(bytes);
+                var start = shortcut ? StartupShortcut.Read(Path.Combine(folder, name)) : ReadRun(bytes);
                 if (Supported(start)) items.Add(item with { Hash = StartupItem.Digest(bytes) });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
@@ -194,29 +194,6 @@ internal sealed class StartupItems(string runKey, string folder, string work, st
             match.Groups[3].Value.Trim());
     }
 
-    private static dynamic Link(string path)
-    {
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
-        try { return shell.CreateShortcut(path); }
-        finally { Marshal.FinalReleaseComObject(shell); }
-    }
-
-    private static ProcessStartInfo ReadLink(string path)
-    {
-        dynamic link = Link(path);
-        try
-        {
-            return new ProcessStartInfo((string)link.TargetPath, (string)link.Arguments)
-            {
-                WorkingDirectory = link.WorkingDirectory, WindowStyle = (int)link.WindowStyle switch
-                {
-                    3 => ProcessWindowStyle.Maximized, 7 => ProcessWindowStyle.Minimized, _ => ProcessWindowStyle.Normal
-                }
-            };
-        }
-        finally { Marshal.FinalReleaseComObject(link); }
-    }
-
     internal byte[]? Read(StartupItem item, RunState? state = null)
     {
         if (!item.ValidName()) throw new InvalidDataException("启动项名称无效。");
@@ -265,14 +242,7 @@ internal sealed class StartupItems(string runKey, string folder, string work, st
         string path = Path.Combine(work, $"{Guid.NewGuid():N}.lnk");
         try
         {
-            dynamic link = Link(path);
-            try
-            {
-                link.TargetPath = helper;
-                link.Arguments = args;
-                link.Save();
-            }
-            finally { Marshal.FinalReleaseComObject(link); }
+            StartupShortcut.Write(path, helper, args);
             return File.ReadAllBytes(path);
         }
         finally { File.Delete(path); }
@@ -282,7 +252,7 @@ internal sealed class StartupItems(string runKey, string folder, string work, st
     {
         string target = originalHelper ?? helper;
         if (!item.Shortcut) return current.AsSpan().SequenceEqual(Encoding.Unicode.GetBytes($"\"{target}\" --startup {token}"));
-        var link = ReadLink(Path.Combine(folder, item.Name));
+        var link = StartupShortcut.Read(Path.Combine(folder, item.Name));
         return link.FileName.Equals(target, StringComparison.OrdinalIgnoreCase) && link.Arguments == "--startup " + token;
     }
 
@@ -298,7 +268,7 @@ internal sealed class StartupItems(string runKey, string folder, string work, st
             }
             return !State().Values.ContainsKey(item.Name);
         }
-        var start = item.Shortcut ? ReadLink(Path.Combine(folder, item.Name)) : ReadRun(current);
+        var start = item.Shortcut ? StartupShortcut.Read(Path.Combine(folder, item.Name)) : ReadRun(current);
         return start != null && !start.FileName.Equals(helper, StringComparison.OrdinalIgnoreCase) &&
             !start.Arguments.Contains("--startup ", StringComparison.Ordinal);
     }
@@ -313,7 +283,7 @@ internal sealed class StartupItems(string runKey, string folder, string work, st
             try
             {
                 File.WriteAllBytes(temp, original);
-                start = ReadLink(temp);
+                start = StartupShortcut.Read(temp);
             }
             finally { File.Delete(temp); }
         }

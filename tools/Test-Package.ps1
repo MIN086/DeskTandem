@@ -76,7 +76,14 @@ try {
     if (!$Signed) {
         # Mark the old UI binary, then lock a later file against replacement during the upgrade.
         $ui = "$install\DeskTandem\DeskTandem.Settings.exe"
-        Set-Content -LiteralPath $ui -Value 'previous' -Encoding Ascii
+        # A freshly installed executable may still be open for scanning.
+        for ($attempt = 0; ; $attempt++) {
+            try { [IO.File]::WriteAllText($ui, 'previous'); break }
+            catch [IO.IOException] {
+                if (($_.Exception.HResult -band 0xffff) -ne 32 -or $attempt -ge 20) { throw }
+                Start-Sleep -Milliseconds 250
+            }
+        }
         $before = (Get-FileHash -LiteralPath $ui).Hash
         $locked = [IO.File]::OpenRead("$install\DeskTandem.Viewer\anode.exe")
         try { Invoke-SetupTest $setup $options -ExpectFailure }

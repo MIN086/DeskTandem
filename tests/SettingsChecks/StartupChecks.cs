@@ -1,7 +1,6 @@
 using AgentDesk.Settings;
 using Microsoft.Win32;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -73,8 +72,8 @@ internal static partial class Program
         string id = Guid.NewGuid().ToString("N");
         string root = Path.Combine(AppContext.BaseDirectory, "startup checks " + id);
         string folder = Directory.CreateDirectory(Path.Combine(root, "links")).FullName;
-        string linkFile = Path.Combine(folder, "测试 & 工具.lnk");
-        string exe = Path.Combine(root, "sample.exe");
+        string linkFile = Path.Combine(folder, "测试 & 工具 \U0001F4BB.lnk");
+        string exe = Path.Combine(root, "sample \U0001F4BB.exe");
         string command = $"\"{exe}\" -autorun";
         string keyName = @"Software\DeskTandem-Test-" + id;
         string helper = Path.Combine(AppContext.BaseDirectory, "DeskTandem.Settings.exe");
@@ -91,13 +90,7 @@ internal static partial class Program
             key.SetValue("Disabled", command);
             using (var approved = key.CreateSubKey("Run"))
                 approved.SetValue("Disabled", new byte[] { 3, 0, 0, 0 });
-            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
-            dynamic link = shell.CreateShortcut(linkFile);
-            link.TargetPath = exe;
-            link.WorkingDirectory = root;
-            link.Save();
-            Marshal.FinalReleaseComObject(link);
-            Marshal.FinalReleaseComObject(shell);
+            StartupShortcut.Write(linkFile, exe, "--测试", root);
             byte[] original = File.ReadAllBytes(linkFile);
             var available = items.List();
             Require(available.Length == 2 && Task.Run(items.List).GetAwaiter().GetResult().SequenceEqual(available),
@@ -199,18 +192,15 @@ internal static partial class Program
                 placeholder = (string)key.GetValue(run.Name)!;
                 linkMarker = File.ReadAllBytes(linkFile);
                 string runToken = placeholder.Split(' ')[^1];
-                dynamic reader = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
-                dynamic marker = reader.CreateShortcut(linkFile);
-                string linkToken = ((string)marker.Arguments).Split(' ')[^1];
-                Marshal.FinalReleaseComObject(marker);
-                Marshal.FinalReleaseComObject(reader);
+                string linkToken = StartupShortcut.Read(linkFile).Arguments.Split(' ')[^1];
                 var before = StartupFilter.ResolveLaunch(items, runToken, parent);
                 Require(before?.FileName == exe && before.Arguments == "-autorun", "Main session passes through");
                 filter.Confirm(child);
                 foreach (var token in new[] { runToken, linkToken })
                     Require(StartupFilter.ResolveLaunch(items, token, child) == null, "Skip before starting program");
                 var other = StartupFilter.ResolveLaunch(items, linkToken, child + 1);
-                Require(other?.FileName == exe && other.WorkingDirectory == root, "Other session passes through");
+                Require(other?.FileName == exe && other.WorkingDirectory == root && other.Arguments == "--测试",
+                    "Other session preserves Unicode shortcut paths and arguments");
                 journal = File.ReadAllBytes(items.Journal);
             }
             Originals();
