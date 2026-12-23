@@ -31,7 +31,7 @@ Set-Location -LiteralPath .\DeskTandem
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Build.ps1
 ```
 
-[构建脚本](tools/Build.ps1)会下载并校验指定版本的 Anode，编译查看器和并肩桌面。请将 `artifacts` 下的 `DeskTandem`、`DeskTandem.Viewer` 和 `anode` 三个文件夹保留在一起。选好长期使用的路径后再接入智能体，客户端会记录程序的完整路径。
+[构建脚本](tools/Build.ps1)会下载并校验指定版本的 Anode，编译查看器和并肩桌面。请将 `artifacts` 下的 `DeskTandem` 和 `DeskTandem.Viewer` 两个文件夹保留在一起。选好长期使用的路径后再接入智能体，客户端会记录程序的完整路径。
 
 ### 检查 Windows 环境
 

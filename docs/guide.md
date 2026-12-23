@@ -13,14 +13,14 @@
 ```powershell
 Set-Location -LiteralPath "$env:LOCALAPPDATA\Programs\DeskTandem"
 .\DeskTandem\DeskTandem.exe check
-.\anode\anode.exe doctor
+.\DeskTandem.Viewer\anode.exe doctor
 ```
 
 - **已经有桌面在用**　等待当前任务完成。保留的桌面空闲时可以直接接下一项任务。如果需要重新检查环境，先保存其中的工作，再在主窗口按 Alt+E 结束空闲桌面。
 - **远程桌面主机或子会话未启用**　先核对 [Windows 版本与网络访问范围](https://learn.microsoft.com/zh-cn/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access)。公司管理的电脑请遵守管理员的配置。
-- **缺少文件或工具**　检查三个输出文件夹是否同级，核对构建有没有报错。不要把另一个版本的 `anode.exe` 单独替换进去。
+- **缺少文件或工具**　检查 `DeskTandem` 和 `DeskTandem.Viewer` 两个文件夹是否同级，核对构建有没有报错。不要把另一个版本的 `anode.exe` 单独替换进去。
 
-**只有需要改变系统配置时**，才考虑运行 `.\anode\anode.exe setup`。请先阅读 [Anode 对系统的更改](https://github.com/skulitom/Anode/blob/9580cf53371b78c3950ae34f53c18784ed495877/docs/SECURITY.md#what-anode-setup-changes)。该命令需要管理员授权，会启用远程桌面和子会话，可能重启远程桌面服务并断开现有连接。网络能否访问监听端口取决于防火墙等配置。请在本机操作，确认影响后再执行。配置后重新运行 `check`。
+**只有需要改变系统配置时**，才考虑运行 `.\DeskTandem.Viewer\anode.exe setup`。请先阅读 [Anode 对系统的更改](https://github.com/skulitom/Anode/blob/9580cf53371b78c3950ae34f53c18784ed495877/docs/SECURITY.md#what-anode-setup-changes)。该命令需要管理员授权，会启用远程桌面和子会话，可能重启远程桌面服务并断开现有连接。网络能否访问监听端口取决于防火墙等配置。请在本机操作，确认影响后再执行。配置后重新运行 `check`。
 
 接入智能体时使用并肩桌面的设置页。`anode configure` 会注册上游自己的工具，请跳过这一步。
 

@@ -20,7 +20,7 @@ MCP 服务使用标准输入输出与客户端通信。它把任务交给单独�
 | 登录和人工协助 | [LoginWindow](src/AgentDesk.Viewer/LoginWindow.cs)、[SeatWindow 扩展](src/AgentDesk.Viewer/SeatWindow.AgentDesk.cs)、[ViewerSummary](src/AgentDesk.Viewer/ViewerSummary.cs) |
 | 自启动项备份、筛选与还原 | [StartupItems](src/AgentDesk/StartupItems.cs)、[StartupFilter](src/AgentDesk/StartupFilter.cs) |
 
-`src/AgentDesk.Viewer` 中的文件编入指定版本的 Anode 源码。[查看器构建脚本](tools/Build-Viewer.ps1)在临时目录应用改动。修改查看器后要运行完整构建，单独构建设置项目不会更新查看器。升级上游时，同步检查[便携版](tools/Prepare-Anode.ps1)、源码版本、校验值、程序里的版本检查和[第三方声明](THIRD-PARTY-NOTICES.md)。
+`src/AgentDesk.Viewer` 中的文件编入指定版本的 Anode 源码。[查看器构建脚本](tools/Build-Viewer.ps1)在临时目录应用改动。修改查看器后要运行完整构建，单独构建设置项目不会更新查看器。升级上游时，同步检查源码版本、校验值、程序里的版本检查和[第三方声明](THIRD-PARTY-NOTICES.md)。
 
 ## 自动检查
 

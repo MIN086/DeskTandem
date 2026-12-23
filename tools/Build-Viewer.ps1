@@ -1,4 +1,4 @@
-# Build a separate viewer from the same upstream tag as the portable CLI. Never patch the installed app.
+# Build the viewer from Anode v0.11.5. Its command line keeps the upstream doctor and setup. Never patch an installed app.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root 'artifacts'

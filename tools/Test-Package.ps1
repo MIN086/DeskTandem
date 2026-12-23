@@ -101,9 +101,9 @@ try {
     foreach ($exe in $command,"$install\DeskTandem\DeskTandem.Settings.exe","$install\DeskTandem.Viewer\anode.exe",$uninstall) {
         Test-Signature $exe
     }
-    if ((Get-FileHash -LiteralPath "$install\anode\anode.exe").Hash -ne (Get-FileHash -LiteralPath "$root\artifacts\anode\anode.exe").Hash) {
-        throw 'Upstream CLI changed.'
-    }
+    # Version 0.1.0 installed this second copy. The upgrade below must remove it.
+    New-Item -ItemType Directory -Path "$install\anode" | Out-Null
+    Set-Content -LiteralPath "$install\anode\anode.exe","$install\anode\LICENSE" -Value 'previous' -Encoding Ascii
     if ((& $command --version) -ne $version -or $LASTEXITCODE) { throw 'Incorrect CLI version.' }
     Test-ChannelLog
     Test-ActiveServer
@@ -127,6 +127,7 @@ try {
     }
     Invoke-SetupTest $setup "$silent /NOICONS"
     if ((& $command --version) -ne $version -or $LASTEXITCODE) { throw 'Upgrade failed.' }
+    if (Test-Path -LiteralPath "$install\anode") { throw 'Upgrade kept the unused upstream copy.' }
     Test-Preferences
     if (!$Signed -and (Get-FileHash -LiteralPath $ui).Hash -eq $before) { throw 'Reinstall did not repair the UI.' }
 } finally {

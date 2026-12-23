@@ -62,8 +62,6 @@ Source: "{#Payload}\DeskTandem\DeskTandem.exe"; DestDir: "{app}\DeskTandem"; Fla
 Source: "{#Payload}\{#Executable}"; DestDir: "{app}\DeskTandem"; Flags: ignoreversion
 Source: "{#Payload}\DeskTandem.Viewer\anode.exe"; DestDir: "{app}\DeskTandem.Viewer"; Flags: ignoreversion
 Source: "{#Payload}\DeskTandem.Viewer\LICENSE"; DestDir: "{app}\DeskTandem.Viewer"; Flags: ignoreversion
-Source: "{#Payload}\anode\anode.exe"; DestDir: "{app}\anode"; Flags: ignoreversion
-Source: "{#Payload}\anode\LICENSE"; DestDir: "{app}\anode"; Flags: ignoreversion
 Source: "{#Payload}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
@@ -97,7 +95,7 @@ begin
 end;
 
 var
-  Backup: array[0..3] of String;
+  Backup: array[0..2] of String;
   Installing, RemoveOldIcon: Boolean;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -114,8 +112,7 @@ begin
   Backup[0] := 'DeskTandem\DeskTandem.exe';
   Backup[1] := '{#Executable}';
   Backup[2] := 'DeskTandem.Viewer\anode.exe';
-  Backup[3] := 'anode\anode.exe';
-  for I := 0 to 3 do
+  for I := 0 to 2 do
   begin
     Source := ExpandConstant('{app}\') + Backup[I];
     if FileExists(Source) and not FileCopy(Source, ExpandConstant('{tmp}\previous-') + IntToStr(I), False) then
@@ -162,6 +159,10 @@ begin
   begin
     Installing := False;
     if RemoveOldIcon then RemoveDesktopShortcut;
+    { Version 0.1.0 also installed the unmodified Anode, which nothing uses. }
+    DeleteFile(ExpandConstant('{app}\anode\anode.exe'));
+    DeleteFile(ExpandConstant('{app}\anode\LICENSE'));
+    RemoveDir(ExpandConstant('{app}\anode'));
   end;
 end;
 
@@ -171,7 +172,7 @@ var
   Source: String;
 begin
   if not Installing then Exit;
-  for I := 0 to 3 do
+  for I := 0 to 2 do
   begin
     Source := ExpandConstant('{tmp}\previous-') + IntToStr(I);
     if FileExists(Source) and not FileCopy(Source, ExpandConstant('{app}\') + Backup[I], False) then

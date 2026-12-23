@@ -4,12 +4,9 @@
 
 ## Anode
 
-[Anode](https://github.com/skulitom/Anode) 提供 Windows 子会话、窗口操作和命令执行能力。并肩桌面使用两份独立的构建产物。
+[Anode](https://github.com/skulitom/Anode) 提供 Windows 子会话、窗口操作和命令执行能力。[查看器构建脚本](tools/Build-Viewer.ps1)下载并校验 [v0.11.5 的源码](https://github.com/skulitom/Anode/tree/9580cf53371b78c3950ae34f53c18784ed495877)，在临时目录修改窗口、登录、键盘接管和协助状态处理，并让内部命令和 MCP 使用指定的日志目录。编译后的查看器保留上游许可。
 
-- [便携版准备脚本](tools/Prepare-Anode.ps1)下载 [v0.11.5](https://github.com/skulitom/Anode/releases/tag/v0.11.5)，校验压缩包和可执行文件，提取原版命令行程序及其许可。
-- [查看器构建脚本](tools/Build-Viewer.ps1)下载并校验[固定版本的源码](https://github.com/skulitom/Anode/tree/9580cf53371b78c3950ae34f53c18784ed495877)，在临时目录修改窗口、登录、键盘接管和协助状态处理，并让内部命令和 MCP 使用指定的日志目录。编译后的查看器保留上游许可。
-
-两份产物的 Anode 许可原文如下。
+Anode 许可原文如下。
 
 ```text
 MIT License
@@ -51,4 +48,4 @@ SOFTWARE.
 
 ## 安装包中的许可文件
 
-安装包自带 Windows x64 运行库。安装根目录下的 `licenses` 文件夹包含本声明、项目 MIT 许可、[Apache License 2.0 全文](licenses/Apache-2.0.txt)以及构建所用的 .NET 和 Windows Desktop 运行库许可与第三方声明。`anode` 和 `DeskTandem.Viewer` 分别保留上游的 `LICENSE`。上表中的 MIT 组件沿用各自的版权声明与 MIT 许可条款。
+安装包自带 Windows x64 运行库。安装根目录下的 `licenses` 文件夹包含本声明、项目 MIT 许可、[Apache License 2.0 全文](licenses/Apache-2.0.txt)以及构建所用的 .NET 和 Windows Desktop 运行库许可与第三方声明。`DeskTandem.Viewer` 保留上游的 `LICENSE`。上表中的 MIT 组件沿用各自的版权声明与 MIT 许可条款。

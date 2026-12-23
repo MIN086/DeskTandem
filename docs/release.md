@@ -42,7 +42,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Package.ps1 -Sig
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Test-Package.ps1 -Signed
 ```
 
-[打包脚本](../tools/Package.ps1)从源码重建，签署命令行、主窗口和自行编译的查看器。[安装脚本](../tools/DeskTandem.iss)通过同一工具签署卸载程序和安装包。上游原版 `anode\anode.exe` 保持原始字节。签名验证通过后计算最终安装包的 SHA-256。安装测试会再次核对这五个文件的签名者和时间戳。
+[打包脚本](../tools/Package.ps1)从源码重建，签署命令行、主窗口和自行编译的查看器。[安装脚本](../tools/DeskTandem.iss)通过同一工具签署卸载程序和安装包。签名验证通过后计算最终安装包的 SHA-256。安装测试会再次核对这五个文件的签名者和时间戳。
 
 交付目录为 `artifacts\packages\版本号\signed`，仅交付 `DeskTandem-版本号-win-x64-setup.exe` 和 `SHA256SUMS.txt`。签名工具、授权材料和服务配置都留在本机。
 

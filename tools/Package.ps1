@@ -70,7 +70,6 @@ Push-Location -LiteralPath $root
 try {
     dotnet run -c Release --project tests\SettingsChecks\SettingsChecks.csproj
     if ($LASTEXITCODE) { throw 'SettingsChecks failed.' }
-    & "$PSScriptRoot\Prepare-Anode.ps1"
     & "$PSScriptRoot\Build-Viewer.ps1"
     New-Item -ItemType Directory -Path $licenses | Out-Null
     # Inno Setup 6.7.3 ships this translation in the source tree only.
@@ -86,10 +85,8 @@ try {
             -p:DebugSymbols=false -o "$work\DeskTandem" --nologo
         if ($LASTEXITCODE) { throw "$project publish failed." }
     }
-    foreach ($folder in 'anode','DeskTandem.Viewer') {
-        New-Item -ItemType Directory -Path "$work\$folder" | Out-Null
-        Copy-Item -LiteralPath "$out\$folder\anode.exe","$out\$folder\LICENSE" -Destination "$work\$folder"
-    }
+    New-Item -ItemType Directory -Path "$work\DeskTandem.Viewer" | Out-Null
+    Copy-Item -LiteralPath "$out\DeskTandem.Viewer\anode.exe","$out\DeskTandem.Viewer\LICENSE" -Destination "$work\DeskTandem.Viewer"
     Copy-Item -LiteralPath 'LICENSE','THIRD-PARTY-NOTICES.md','licenses\Apache-2.0.txt' -Destination $licenses
     Copy-RuntimeNotices $licenses
 
