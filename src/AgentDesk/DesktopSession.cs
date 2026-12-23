@@ -39,8 +39,7 @@ internal sealed class DesktopSession(McpClient client, int session, McpWorker wo
             {
                 if (startup != null && age.Elapsed >= TimeSpan.FromMinutes(1))
                 {
-                    try { startup.Dispose(); }
-                    catch { work.RestoreFailed = true; throw; }
+                    work.Restore(startup);
                     startup = null;
                 }
                 if (desktop.help is { IsCompleted: true } answered)

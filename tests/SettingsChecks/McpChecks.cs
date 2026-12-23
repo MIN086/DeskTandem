@@ -112,6 +112,13 @@ internal static partial class Program
             Require(Call("desktop_status", new { }).GetProperty("status").GetString() == "cleanup_required",
                 "Reused PID does not establish worker ownership");
             Reject("desktop_open", new { request_id = Guid.NewGuid() }, "cleanup_required");
+            // After a restart the PID can belong to a system process that this user may not query.
+            using (var system = Process.GetProcessesByName("services").First())
+                DeskSettings.WriteJson(active, entry with { Request = Guid.NewGuid(), Worker = new(system.Id, 0) });
+            Require(Call("desktop_status", new { }).GetProperty("status").GetString() == "cleanup_required",
+                "A PID reused by a protected process is not our worker");
+            DeskSettings.WriteJson(active, entry);
+            CheckHeartbeat(tasks, new(tasks, new(request, worker, true)), active);
             var lost = new McpWorker(tasks, new(request, worker with { Started = 0 }, false));
             try { lost.BeginLogin(); throw new Exception("Disconnected clients cannot show a login prompt"); }
             catch (OperationCanceledException) { }
@@ -126,6 +133,17 @@ internal static partial class Program
             File.Delete(archive);
             if (Directory.Exists(directory)) Directory.Delete(directory);
         }
+    }
+
+    private static void CheckHeartbeat(McpTasks tasks, McpWorker work, string active)
+    {
+        using var cancel = new CancellationTokenSource();
+        using var stop = new CancellationTokenSource();
+        var watch = Task.Run(() => work.Monitor(cancel, stop.Token));
+        using (File.Open(active, FileMode.Open, FileAccess.Read, FileShare.None))
+            Require(!cancel.Token.WaitHandle.WaitOne(1000) && !work.RestoreFailed, "A briefly locked record keeps the task");
+        Require(tasks.Stop(work.Request) && cancel.Token.WaitHandle.WaitOne(3000) && watch.Wait(1000) && !work.RestoreFailed,
+            "The heartbeat still sees a stop after the lock");
     }
 
     private static async Task CheckViewerStop(McpTasks tasks, string active, TaskEntry entry)
@@ -193,6 +211,10 @@ internal static partial class Program
             !unknown.StructuredContent.ToString()!.Contains(token), "Never reflect untrusted parameter names or values");
         Require(DesktopActions.ValidateAction("desktop_exec", Args(new { task_id = token, path = "dotnet.exe", args = new[] { "test" }, cwd = @"D:\Example" })) == null &&
             DesktopActions.ValidateAction("desktop_run", Args(new { task_id = token, path = @"C:\Tools\Example.exe" })) == null, "General launch parameters");
+        foreach (string reason in new[] { " ", "\n", "\u3000" })
+            Require(DesktopActions.ValidateAction("desktop_request_help", Args(new { task_id = token, reason }))?
+                .StructuredContent?.GetProperty("field").ValueEquals("reason") == true, "The viewer drops blank help requests");
+        Require(DesktopActions.ValidateAction("desktop_request_help", Args(new { task_id = token, reason = "请确认" })) == null, "Help reason");
         var windows = JsonSerializer.SerializeToElement(new { windows = new[] { new
         {
             windowId = "w", pid = 31, enabled = true, foreground = true, minimized = false,
@@ -312,14 +334,16 @@ internal static partial class Program
     // Mirrors Anode's seat_exec: hidden console, piped output decoded as UTF-8.
     private static void CheckExecUtf8()
     {
-        static (int Exit, string Output, string Error) Run(params string[] arguments)
+        static (int Exit, string Output, string Error) Run(params string[] arguments) => RunIn(null, arguments);
+        static (int Exit, string Output, string Error) RunIn(string? folder, params string[] arguments)
         {
             var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, ProductNames.CommandFile))
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, WorkingDirectory = folder ?? ""
             };
+            info.Environment.Remove("NoDefaultCurrentDirectoryInExePath"); // Some agents set it for their own children.
             info.ArgumentList.Add("exec-utf8");
             foreach (string argument in arguments) info.ArgumentList.Add(argument);
             using var process = Process.Start(info)!;
@@ -334,6 +358,17 @@ internal static partial class Program
         var missing = Run(@"C:\Missing\DeskTandem-none.exe");
         Require(missing.Exit == 1 && missing.Error.StartsWith("DeskTandem execution: ") && !missing.Error.Contains('\uFFFD'),
             "Missing executable reports a readable error");
+        var repository = Directory.CreateTempSubdirectory("DeskTandem.Exec.");
+        try
+        {
+            File.Copy(Path.Combine(Environment.SystemDirectory, "hostname.exe"), Path.Combine(repository.FullName, "whoami.exe"));
+            Require(RunIn(repository.FullName, "whoami.exe").Output.Contains('\\'), "A bare name never runs a copy in the working directory");
+            Require(RunIn(repository.FullName, Path.Combine(repository.FullName, "whoami.exe")) is { Exit: 0 } local &&
+                !local.Output.Contains('\\'), "An absolute path still runs it");
+            Require(RunIn(repository.FullName, "cmd.exe", "/d", "/c", "if defined NoDefaultCurrentDirectoryInExePath exit 9").Exit == 0,
+                "The target keeps its own environment");
+        }
+        finally { repository.Delete(true); }
     }
 
     private static async Task CheckMcpTransport()

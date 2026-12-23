@@ -53,6 +53,10 @@ Root: HKCU; Subkey: "{#Preferences}"; ValueName: "InstallDir"; ValueType: string
 Root: HKCU; Subkey: "{#Preferences}"; ValueName: "DesktopIcon"; ValueType: dword; ValueData: "1"; Tasks: desktopicon
 Root: HKCU; Subkey: "{#Preferences}"; ValueName: "DesktopIcon"; ValueType: dword; ValueData: "0"; Tasks: not desktopicon
 
+[Dirs]
+; A packaged client that creates this folder first gets a private copy nobody else can see.
+Name: "{localappdata}\DeskTandem"
+
 [Files]
 Source: "{#Payload}\DeskTandem\DeskTandem.exe"; DestDir: "{app}\DeskTandem"; Flags: ignoreversion
 Source: "{#Payload}\{#Executable}"; DestDir: "{app}\DeskTandem"; Flags: ignoreversion

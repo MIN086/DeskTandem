@@ -434,8 +434,15 @@ internal static class AgentClients
         }
     }
 
-    private static async Task RunCli(string cli, string[] args, string? folder, CancellationToken ct)
+    // cmd.exe parses a .cmd client's command line again, and names can come from a project's .mcp.json.
+    // .NET quotes only arguments with white space, so operators elsewhere would start another command.
+    private static bool UnsafeForCmd(string argument) => argument.IndexOfAny(['"', '%', '\r', '\n']) >= 0 ||
+        !argument.Any(char.IsWhiteSpace) && argument.IndexOfAny(['&', '|', '<', '>', '^', '(', ')']) >= 0;
+
+    internal static async Task RunCli(string cli, string[] args, string? folder, CancellationToken ct)
     {
+        if (cli.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) && args.FirstOrDefault(UnsafeForCmd) is { } rejected)
+            throw new InvalidOperationException($"“{rejected}”含有命令行特殊字符，未执行。请在客户端配置中手动处理。");
         var info = new ProcessStartInfo(cli)
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder ?? Home,
@@ -443,6 +450,8 @@ internal static class AgentClients
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         foreach (string argument in args) info.ArgumentList.Add(argument);
+        // A .cmd client looks up node by name. Do not let it find one in the project folder.
+        info.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"无法启动 {cli}。");
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);

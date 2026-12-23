@@ -96,6 +96,7 @@ try {
     $entry = Get-ItemProperty -LiteralPath $registration
     if ($entry.InstallLocation.TrimEnd('\') -ne $install -or $entry.DisplayVersion -ne $version) { throw 'Installation mismatch.' }
     Test-Preferences
+    if (!(Test-Path -LiteralPath "$env:LOCALAPPDATA\DeskTandem" -PathType Container)) { throw 'Missing data directory.' }
     Set-Content -LiteralPath $marker -Value 'keep' -Encoding Ascii
     foreach ($exe in $command,"$install\DeskTandem\DeskTandem.Settings.exe","$install\DeskTandem.Viewer\anode.exe",$uninstall) {
         Test-Signature $exe

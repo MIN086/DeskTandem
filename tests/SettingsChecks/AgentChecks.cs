@@ -201,8 +201,36 @@ internal static partial class Program
         string status = Task.Run(() => AgentClients.Probe(new("desktandem", installed, ["mcp", "--desktop", "--no-prompt"]),
             CancellationToken.None)).GetAwaiter().GetResult();
         Require(status != "状态未知", "Probe reads desktop_status from a real stdio server");
+        CheckCmdClient();
         CheckAgentPage(host, path, installed);
         Console.WriteLine("Agent detection, registration commands, probe and agent switches passed.");
+    }
+
+    // npm installs clients as .cmd files, and a project's .mcp.json chooses the entry name passed to them.
+    private static void CheckCmdClient()
+    {
+        var folder = Directory.CreateTempSubdirectory("DeskTandem.Cmd.");
+        try
+        {
+            string cli = Path.Combine(folder.FullName, "claude.cmd"), output = Path.Combine(folder.FullName, "out.txt");
+            string marker = Path.Combine(folder.FullName, "injected.txt");
+            File.WriteAllText(cli, "@echo off\r\n>out.txt echo %*\r\ndesktandem-planted.exe >>out.txt\r\nexit /b 0\r\n");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "hostname.exe"), Path.Combine(folder.FullName, "desktandem-planted.exe"));
+            void Run(string name) => Task.Run(() => AgentClients.RunCli(cli, ["mcp", "remove", name], folder.FullName,
+                CancellationToken.None)).GetAwaiter().GetResult();
+            foreach (string name in new[] { "x&echo.1>injected.txt", "x|more>injected.txt", "x)else(more", "%PATH%", "a \"&more", "x\r\nmore" })
+            {
+                try { Run(name); }
+                catch (InvalidOperationException) { continue; }
+                throw new InvalidOperationException("Command operators reached cmd.exe: " + name);
+            }
+            Require(!File.Exists(output) && !File.Exists(marker), "Refused names never start the client");
+            Run("old & desk");
+            var lines = File.ReadAllLines(output);
+            Require(lines[0].Trim() == "mcp remove \"old & desk\"" && !File.Exists(marker), "Quoted names stay literal");
+            Require(lines.Length == 1, "A client in a project folder does not run that folder's programs");
+        }
+        finally { folder.Delete(true); }
     }
 
     private static void CheckAgentPage(Panel host, string path, string installed)

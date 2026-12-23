@@ -129,7 +129,7 @@ internal static class DesktopActions
             string exe = path.GetString()!;
             if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
                 !LocalPath(exe) && !(tool.Name == "desktop_exec" && Path.GetFileName(exe) == exe))
-                return DesktopMcp.Invalid("path", "Use an absolute local path ending in .exe. desktop_exec also accepts a bare .exe name.");
+                return DesktopMcp.Invalid("path", "Use an absolute local path ending in .exe. desktop_exec also accepts a bare .exe name from the system folders or PATH.");
         }
         string? action = args.TryGetValue("action", out var selected) ? selected.GetString() : null;
         return tool.Name switch
@@ -142,6 +142,8 @@ internal static class DesktopActions
                 DesktopMcp.Invalid(null, "Provide automationId, name, role or textContains."),
             "desktop_wait" when args.TryGetValue("state", out var state) && state.ValueEquals("missing") && args.ContainsKey("textContains") =>
                 DesktopMcp.Invalid("textContains", "Omit textContains when waiting for a missing control."),
+            "desktop_request_help" when string.IsNullOrWhiteSpace(args["reason"].GetString()) =>
+                DesktopMcp.Invalid("reason", "Describe the requested action in one short sentence."),
             "desktop_window" when new[] { "x", "y", "width", "height" }.Any(key => args.ContainsKey(key) != (action == "move")) =>
                 DesktopMcp.Invalid("action", "Supply x, y, width and height for move only."),
             "desktop_element" when args.ContainsKey("value") != (action == "set_value") ||

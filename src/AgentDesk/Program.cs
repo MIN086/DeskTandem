@@ -30,6 +30,10 @@ internal static class Program
         SetConsoleOutputCP(65001);
         var info = new ProcessStartInfo(path) { UseShellExecute = false };
         foreach (string argument in arguments) info.ArgumentList.Add(argument);
+        // Windows otherwise prefers a same-named program in the working directory, often an untrusted repository.
+        // Reading Environment first snapshots it, so the target does not inherit this setting.
+        _ = info.Environment;
+        Environment.SetEnvironmentVariable("NoDefaultCurrentDirectoryInExePath", "1");
         try
         {
             using var child = Process.Start(info)!;

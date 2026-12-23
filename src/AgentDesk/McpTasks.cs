@@ -19,6 +19,8 @@ internal sealed record WorkerId(int Pid, long Started)
             return !process.HasExited && From(process) == this;
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
+        // Workers run as this user, so a process that denies access only reused the PID, for example after a restart.
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 5) { return false; }
     }
 }
 

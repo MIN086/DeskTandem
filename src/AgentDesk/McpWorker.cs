@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 // One short-lived CLI process per task keeps the existing channel, lease and resident-owner checks intact.
@@ -49,6 +50,13 @@ internal sealed class McpWorker(McpTasks tasks, WorkOrder order)
         tasks.Update(order.Request, _ => new("ready", Session: desktop.Session, Reused: desktop.Reused), desktop);
     }
 
+    // As with a kept desktop, let the task finish. The result then asks the user to check the startup items.
+    internal void Restore(StartupFilter startup)
+    {
+        try { startup.Dispose(); }
+        catch (Exception) { RestoreFailed = true; }
+    }
+
     internal void Asking() => tasks.Update(order.Request, entry => entry.View with { Status = "waiting_for_user", Help = null });
 
     internal void Answered(string help) => tasks.Update(order.Request, entry => entry.View with { Status = "ready", Help = help });
@@ -59,20 +67,22 @@ internal sealed class McpWorker(McpTasks tasks, WorkOrder order)
         catch (Exception) when (phase == "cleaning_up") { } // A ledger failure must not skip the actual cleanup.
     }
 
-    private async Task Monitor(CancellationTokenSource cancel, CancellationToken stop)
+    internal async Task Monitor(CancellationTokenSource cancel, CancellationToken stop)
     {
         try
         {
-            int timeouts = 0;
+            var responsive = Stopwatch.StartNew();
             while (true)
             {
                 TaskEntry entry;
                 try
                 {
                     entry = tasks.Update(order.Request, item => item.View);
-                    timeouts = 0;
+                    responsive.Restart();
                 }
-                catch (TimeoutException) when (++timeouts < 3)
+                // Backup and antivirus tools can hold the record briefly.
+                catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException &&
+                    responsive.Elapsed < TimeSpan.FromSeconds(9))
                 {
                     await Task.Delay(200, stop);
                     continue;

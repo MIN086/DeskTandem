@@ -34,7 +34,12 @@ internal static class Program
 
         protected override void OnCreateMainForm()
         {
-            _ = Task.Run(() => SessionLogs.Clean(DeskSettings.DataDirectory));
+            _ = Task.Run(() =>
+            {
+                // A packaged client that creates this folder first gets a private copy nobody else can see.
+                Directory.CreateDirectory(DeskSettings.DataDirectory);
+                SessionLogs.Clean(DeskSettings.DataDirectory);
+            });
             var form = new TaskForm(DeskSettings.FilePath, new McpTasks(), ShowSettings,
                 () => RunCommand("mcp-recover"), () => ResidentControl.Request("status"), ResidentControl.Stop,
                 global::Program.ShowViewer);
