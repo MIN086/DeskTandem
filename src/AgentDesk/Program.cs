@@ -408,7 +408,7 @@ internal static class Program
                 return 0;
             }
             limit.CancelAfter(TimeSpan.FromSeconds(100));
-            await WithLease(client, () => DesktopSession.Run(client, owned.Value, limit, startup, Channel, daemon.Id), ct, owned.Value);
+            await WithLease(client, () => DesktopSession.Run(client, owned.Value, work!, limit, startup, Channel, daemon.Id), ct, owned.Value);
             return 0;
         }
         catch
@@ -587,7 +587,7 @@ internal static class Program
         await using var client = await OpenClient(ct);
         Console.WriteLine($"复用子会话 {ticket.Session}，桌面服务进程 {ticket.Host}。可从托盘打开查看器旁观。");
         limit.CancelAfter(TimeSpan.FromSeconds(100));
-        await WithLease(client, () => DesktopSession.Run(client, ticket.Session, limit, null, Channel, ticket.Viewer), ct, ticket.Session);
+        await WithLease(client, () => DesktopSession.Run(client, ticket.Session, McpWorker.Current!, limit, null, Channel, ticket.Viewer), ct, ticket.Session);
         ct.ThrowIfCancellationRequested();
         await CheckSeat(client, ticket.Session, ct);
         Console.WriteLine("已释放操作权，桌面继续保留。");

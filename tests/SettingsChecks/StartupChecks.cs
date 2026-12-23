@@ -218,10 +218,7 @@ internal static partial class Program
             Originals();
             var conflict = StartupFilter.Begin(items, available)!;
             key.SetValue(run.Name, command + " -changed");
-            var work = new McpWorker(new McpTasks(root), new(Guid.NewGuid(), WorkerId.From(process), true));
-            work.Restore(conflict);
-            Require(work.RestoreFailed && work.Finish(0, false).Status == "cleanup_required",
-                "A failed restore lets the task finish and then asks for recovery");
+            Task.Run(() => CheckSession(conflict)).GetAwaiter().GetResult();
             Require(File.ReadAllBytes(linkFile).SequenceEqual(original) && (string?)key.GetValue(run.Name) == command + " -changed" &&
                 File.Exists(items.Journal), "Independent rollback and conflict protection");
             StartupFilter.Recover(items);

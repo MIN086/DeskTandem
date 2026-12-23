@@ -4,8 +4,17 @@ using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
+// The checks need a real child session and an installed client, so tests of the loop supply their own.
+internal sealed record SessionRules(Func<McpClient, int, CancellationToken, Task<JsonElement>> CheckSeat,
+    Action<PipeStream> VerifyClient, TimeSpan RestoreAfter, TimeSpan IdleLimit)
+{
+    internal static readonly SessionRules Default = new(Program.CheckSeat, DesktopPipe.VerifyClient,
+        TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10));
+}
+
 // Only this process owns the Anode connection. All actions, checks, renewals and release are serialized.
-internal sealed class DesktopSession(McpClient client, int session, McpWorker work, string channel, int viewer)
+internal sealed class DesktopSession(McpClient client, int session, McpWorker work, string channel, int viewer,
+    SessionRules rules)
 {
     private static readonly TimeSpan HelpTimeout = TimeSpan.FromMinutes(15);
     private readonly Stopwatch idle = Stopwatch.StartNew();
@@ -15,11 +24,11 @@ internal sealed class DesktopSession(McpClient client, int session, McpWorker wo
     private Task<string>? help;
     private string? prompt;
 
-    internal static async Task Run(McpClient client, int session, CancellationTokenSource limit, StartupFilter? startup,
-        string channel, int viewer)
+    internal static async Task Run(McpClient client, int session, McpWorker work, CancellationTokenSource limit,
+        StartupFilter? startup, string channel, int viewer, SessionRules? rules = null)
     {
-        var work = McpWorker.Current ?? throw new InvalidOperationException();
-        var desktop = new DesktopSession(client, session, work, channel, viewer);
+        rules ??= SessionRules.Default;
+        var desktop = new DesktopSession(client, session, work, channel, viewer, rules);
         limit.CancelAfter(Timeout.InfiniteTimeSpan);
         var ct = limit.Token;
         using var pipe = DesktopPipe.Listen(work.Request);
@@ -37,7 +46,7 @@ internal sealed class DesktopSession(McpClient client, int session, McpWorker wo
         {
             while (!desktop.released)
             {
-                if (startup != null && age.Elapsed >= TimeSpan.FromMinutes(1))
+                if (startup != null && age.Elapsed >= rules.RestoreAfter)
                 {
                     work.Restore(startup);
                     startup = null;
@@ -54,7 +63,7 @@ internal sealed class DesktopSession(McpClient client, int session, McpWorker wo
                     work.Answered(outcome);
                     desktop.idle.Restart();
                 }
-                if (desktop.help == null && desktop.idle.Elapsed >= TimeSpan.FromMinutes(10))
+                if (desktop.help == null && desktop.idle.Elapsed >= rules.IdleLimit)
                 {
                     if ((await desktop.Jobs(ct)).Length == 0)
                     {
@@ -67,7 +76,7 @@ internal sealed class DesktopSession(McpClient client, int session, McpWorker wo
                 if (await Task.WhenAny(connection, tick, desktop.help ?? tick) == connection)
                 {
                     await connection;
-                    await DesktopPipe.Handle(pipe, desktop, ct);
+                    await DesktopPipe.Handle(pipe, desktop, rules.VerifyClient, ct);
                     if (!desktop.released) connection = pipe.WaitForConnectionAsync(ct);
                 }
                 else await desktop.Check(ct);
@@ -94,7 +103,7 @@ internal sealed class DesktopSession(McpClient client, int session, McpWorker wo
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        var status = await Program.CheckSeat(client, session, timeout.Token);
+        var status = await rules.CheckSeat(client, session, timeout.Token);
         if (help == null && !Guard.InputReturned(status, null))
             throw new InvalidOperationException("查看器仍在等待人工交还操作。");
         string? agent = status.GetProperty("agentId").GetString();

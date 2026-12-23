@@ -7,7 +7,7 @@ using ModelContextProtocol.Protocol;
 internal static class DesktopPipe
 {
     internal sealed record Command(string Name, Dictionary<string, JsonElement> Arguments);
-    private static string Name(Guid request) => $"DeskTandem.Desktop.v1.{request:N}";
+    internal static string Name(Guid request) => $"DeskTandem.Desktop.v1.{request:N}";
     private const PipeOptions Options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
 
     internal static NamedPipeServerStream Listen(Guid request) =>
@@ -41,15 +41,22 @@ internal static class DesktopPipe
         }
     }
 
-    internal static async Task Handle(NamedPipeServerStream pipe, DesktopSession session, CancellationToken ct)
+    internal static void VerifyClient(PipeStream pipe)
+    {
+        using var peer = ResidentControl.Peer(pipe, server: false);
+        if (!string.Equals(peer.ProcessName, ProductNames.Command, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("只接受智能体客户端的操作。");
+    }
+
+    internal static async Task Handle(NamedPipeServerStream pipe, DesktopSession session, Action<PipeStream> verify,
+        CancellationToken ct)
     {
         using var io = CancellationTokenSource.CreateLinkedTokenSource(ct);
         io.CancelAfter(TimeSpan.FromSeconds(4));
         bool performing = false;
         try
         {
-            using var peer = ResidentControl.Peer(pipe, server: false);
-            if (!string.Equals(peer.ProcessName, ProductNames.Command, StringComparison.OrdinalIgnoreCase)) return;
+            verify(pipe);
             using var reader = new StreamReader(pipe, leaveOpen: true);
             var line = await reader.ReadLineAsync(io.Token);
             if (line == null || JsonSerializer.Deserialize<Command>(line) is not { } command) return;

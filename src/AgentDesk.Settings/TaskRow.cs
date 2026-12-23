@@ -44,7 +44,6 @@ internal sealed record TaskRow(TaskEntry Entry, DateTime? Ended = null)
         "busy" => "桌面被占用",
         "startup_failed" => "桌面未能启动",
         "desktop_lost" => "桌面连接中断",
-        "execution_failed" => "执行出错",
         "idle_timeout" => "空闲超时",
         "timeout" => "任务超时",
         _ => View.Reason
