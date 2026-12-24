@@ -138,15 +138,14 @@ internal static partial class Program
             {
                 var list = Controls(picker).OfType<ListView>().Single();
                 var rows = list.Items.Cast<ListViewItem>().ToDictionary(r => (StartupItem)r.Tag!);
-                Require(rows.Count == 3 && rows[run].Checked && !rows[shortcut].Checked &&
-                    rows[shortcut].Text.EndsWith("（入口已变更，请重新确认）") && rows[gone].Checked &&
-                    rows[gone].Text.EndsWith("（已失效，请取消）") && list.FocusedItem == rows[shortcut],
-                    "Changed entry shares one row with its current version");
-                rows[shortcut].Checked = true;
+                Require(rows.Count == 3 && rows[run].Checked && rows[shortcut].Checked &&
+                    rows[shortcut].Text == shortcut.Label && rows[gone].Checked &&
+                    rows[gone].Text.EndsWith("（已失效，请取消）") && list.FocusedItem == rows[gone],
+                    "A rewritten entry stays selected");
                 rows[gone].Checked = false;
                 ((Button)picker.AcceptButton!).PerformClick();
                 Require(picker.DialogResult == DialogResult.OK && picker.Selection!.SequenceEqual(available),
-                    "Reconfirming a changed entry keeps the others");
+                    "Saving keeps the current version of a rewritten entry");
             }
             using (var picker = Open(null))
             {
@@ -240,18 +239,33 @@ internal static partial class Program
                 Require(picker.DialogResult == DialogResult.Retry, "Manual recovery reloads choices");
             }
             Originals();
+            // Programs rewrite their own entries, some at every sign-in. The saved choice must still work.
             key.SetValue(run.Name, command + " -changed");
-            ExpectInvalid(() => StartupFilter.Begin(items, available));
-            Require(!File.Exists(items.Journal) && File.ReadAllBytes(linkFile).SequenceEqual(original), "Reject stale before edits");
-            using (var picker = Open([run]))
+            StartupShortcut.Write(linkFile, exe, "--rewritten", root);
+            byte[] rewritten = File.ReadAllBytes(linkFile);
+            Require(!rewritten.SequenceEqual(original), "Rewritten shortcut differs from the saved choice");
+            using (var filter = StartupFilter.Begin(items, available)!)
             {
-                var rows = Controls(picker).OfType<ListView>().Single().Items.Cast<ListViewItem>().ToList();
-                Require(rows.Count == 2 && rows.All(r => !r.Checked) &&
-                    rows.Single(r => ((StartupItem)r.Tag!).Name == run.Name).Text.Contains("入口已变更"),
-                    "Changed command waits for confirmation");
-                ((Button)picker.AcceptButton!).PerformClick();
-                Require(picker.Selection == null, "Unconfirmed change is dropped");
+                filter.Confirm(child);
+                foreach (string text in new[] { (string)key.GetValue(run.Name)!, StartupShortcut.Read(linkFile).Arguments })
+                    Require(StartupFilter.ResolveLaunch(items, text.Split(' ')[^1], child) == null, "Rewritten entries are still skipped");
             }
+            Require((string?)key.GetValue(run.Name) == command + " -changed" && !File.Exists(items.Journal) &&
+                File.ReadAllBytes(linkFile).SequenceEqual(rewritten), "Rewritten entries are restored as they were");
+            using (var approved = key.CreateSubKey("Run"))
+            {
+                approved.SetValue(run.Name, new byte[] { 3, 0, 0, 0 });
+                Require(StartupFilter.Begin(items, [run]) == null, "An entry turned off in Windows needs no blocking");
+                approved.DeleteValue(run.Name);
+            }
+            key.SetValue(run.Name, "script.cmd");
+            ExpectInvalid(() => StartupFilter.Begin(items, available));
+            Require((string?)key.GetValue(run.Name) == "script.cmd" && !File.Exists(items.Journal) &&
+                File.ReadAllBytes(linkFile).SequenceEqual(rewritten), "Reject an entry that cannot be blocked before edits");
+            key.DeleteValue(run.Name);
+            File.Delete(linkFile);
+            Require(StartupFilter.Begin(items, available) == null && StartupFilter.Check(items, available).Length == 0 &&
+                !File.Exists(items.Journal), "Removed entries need no blocking");
         }
         finally
         {

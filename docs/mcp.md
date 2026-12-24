@@ -128,5 +128,5 @@
 - **设置覆盖**　省略桌面参数即使用用户设置。`width` 和 `height` 必须成对传入，宽度为偶数。`scale` 取受支持的百分比，`audio` 控制声音。`clipboard` 只接受 `false`，智能体不能主动开启共享。参数变化可能注销空闲桌面，修改前请确认其中的工作已保存。
 - **等待时间**　`desktop_get_task` 用 `wait_ms`，最多 5 秒。`desktop_exec` 和 `desktop_job` 用 `waitMs`，一次最多等 10 秒。`executionTimeoutMs` 控制命令本身的运行时限，最大 30 分钟。没有运行中的命令、也没有待处理的协助时，连续 10 分钟没有桌面操作会超时。查询任务进度不会续期。协助最长等待 15 分钟。
 - **只取消一条命令**　用 `desktop_job` 的 `action: "cancel"` 和 `jobId`。忘记编号时可只传 `task_id` 和 `action: "list"`。如释放时收到 `jobs_running`，先处理仍在运行的命令。要终止整项任务，用 `desktop_cancel_task` 后继续查到 `done`。
-- **断线或超时**　持有 `task_id` 时，可在同一 Windows 主会话重连查询。已归档的任务状态可查询 24 小时，手动清除历史会提前失效。归档不保存命令输出，请在释放前读完。`busy` 表示资源被占用，`duplicate_request` 表示该请求编号已用过。若没有收到编号，或出现 `operation_uncertain`、`launch_unconfirmed`，先核对任务列表、窗口或命令状态。不要用新编号重复提交结果未知的操作。
+- **断线或超时**　持有 `task_id` 时，可在同一 Windows 主会话重连查询。已归档的任务状态可查询 24 小时，手动清除历史会提前失效。归档不保存命令输出，请在释放前读完。`busy` 表示资源被占用，`duplicate_request` 表示该请求编号已用过，`startup_items_unavailable` 表示用户需要[处理自启动项](guide.md#处理自启动和异常退出)。若没有收到编号，或出现 `operation_uncertain`、`launch_unconfirmed`，先核对任务列表、窗口或命令状态。不要用新编号重复提交结果未知的操作。
 - **意外结束**　收到 `stopped_by_user` 时尊重用户的停止操作。遇到 `cleanup_required` 时暂停提交，请用户按[恢复步骤](guide.md#处理自启动和异常退出)核实桌面和自启动项。

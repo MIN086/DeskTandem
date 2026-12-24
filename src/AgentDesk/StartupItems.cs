@@ -14,6 +14,9 @@ public sealed record StartupItem(string Name, bool Shortcut, string Hash)
         Name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && Name.TrimEnd(' ', '.') == Name &&
         (!Shortcut || Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase));
 
+    internal bool Same(StartupItem other) =>
+        Shortcut == other.Shortcut && string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase);
+
     internal string Label => Shortcut ? $"{Path.GetFileNameWithoutExtension(Name)}（启动文件夹）" :
         (Name == "Weixin" ? "微信（Weixin，注册表）" : $"{Name}（注册表）");
 
@@ -255,6 +258,9 @@ internal sealed class StartupItems(string runKey, string folder, string work, st
         var link = StartupShortcut.Read(Path.Combine(folder, item.Name));
         return link.FileName.Equals(target, StringComparison.OrdinalIgnoreCase) && link.Arguments == "--startup " + token;
     }
+
+    // An entry that is gone or turned off in Windows starts nothing, so there is nothing to block.
+    internal bool Inactive(StartupItem item) => !Enabled(item, State()) || RemovedOrReplaced(item, null);
 
     internal bool RemovedOrReplaced(StartupItem item, byte[]? current)
     {

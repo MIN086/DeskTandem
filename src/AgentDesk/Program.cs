@@ -328,9 +328,14 @@ internal static class Program
             work.Progress("starting");
             if (interactive) work.BeginLogin();
             ct.ThrowIfCancellationRequested();
+            work.Failure = "startup_items_unavailable";
         }
         using var startup = StartupFilter.Begin(StartupItems.Logon, settings.BlockStartup);
-        if (work != null) work.DesktopPending = true;
+        if (work != null)
+        {
+            work.Failure = "startup_failed";
+            work.DesktopPending = true;
+        }
         using var daemon = StartAnode(settings.StartArguments(), settings, command, login);
         daemon.BeginOutputReadLine();
         int? owned = null;

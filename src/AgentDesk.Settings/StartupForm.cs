@@ -64,9 +64,7 @@ internal sealed class StartupForm : Form
 
         Hint("确认目标子会话后，跳过勾选的启动项。\n用上下方向键选择，空格勾选或取消，按确定立即保存。");
         var available = items.List();
-        var outdated = (selected ?? []).Except(available).ToArray();
-        static bool Same(StartupItem a, StartupItem b) =>
-            a.Shortcut == b.Shortcut && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+        var gone = (selected ?? []).Where(item => !available.Any(item.Same)).ToArray();
         // One tab stop for any number of entries.
         var list = new CheckList
         {
@@ -78,14 +76,13 @@ internal sealed class StartupForm : Form
         list.Columns.Add("启动项");
         list.Resize += (_, _) => list.Columns[0].Width = Math.Max(list.ClientSize.Width, 100);
         ListViewItem? attention = null;
-        // A changed entry shares one unchecked row with its current version; checking it confirms the new target.
-        foreach (var item in available.Concat(outdated.Where(o => !available.Any(a => Same(a, o)))))
+        foreach (var item in available.Concat(gone))
         {
-            bool missing = !available.Contains(item), changed = !missing && outdated.Any(o => Same(o, item));
-            var row = list.Items.Add(item.Label + (missing ? "（已失效，请取消）" : changed ? "（入口已变更，请重新确认）" : ""));
-            row.Checked = selected?.Contains(item) == true;
+            bool missing = gone.Contains(item);
+            var row = list.Items.Add(item.Label + (missing ? "（已失效，请取消）" : ""));
+            row.Checked = selected?.Any(item.Same) == true;
             row.Tag = item;
-            if (missing || changed) attention ??= row;
+            if (missing) attention ??= row;
         }
         if (list.Items.Count == 0) Hint("未发现可管理的当前用户启动项。");
         else

@@ -43,6 +43,7 @@ internal sealed record TaskRow(TaskEntry Entry, DateTime? Ended = null)
         "cleanup_unconfirmed" => "未能确认清理",
         "busy" => "桌面被占用",
         "startup_failed" => "桌面未能启动",
+        "startup_items_unavailable" => "自启动项无法处理，请打开自启动管理",
         "desktop_lost" => "桌面连接中断",
         "idle_timeout" => "空闲超时",
         "timeout" => "任务超时",

@@ -29,16 +29,22 @@ internal sealed class StartupFilter : IDisposable
     private static string Token(Guid id, StartupItem item) => StartupItem.Digest(
         Encoding.UTF8.GetBytes($"{id:N}/{item.Shortcut}/{item.Name}/{item.Hash}"));
 
-    internal static void Check(StartupItems items, StartupItem[]? selected)
+    // Some programs rewrite their entry at every sign-in, so a choice follows the name and returns the current content.
+    internal static StartupItem[] Check(StartupItems items, StartupItem[]? selected)
     {
         if (File.Exists(items.Journal))
             throw new IOException("自启动项正在使用或尚未恢复。测试结束后请打开设置中的自启动管理，恢复原始启动项。");
-        if (selected is not { Length: > 0 }) return;
+        if (selected is not { Length: > 0 }) return [];
         if (!File.Exists(items.Helper)) throw new FileNotFoundException($"缺少同目录下的 {ProductNames.SettingsFile}。");
         var available = items.List();
+        var current = new List<StartupItem>();
         foreach (var item in selected)
-            if (!available.Contains(item))
-                throw new InvalidDataException($"“{item.Label}”已变更或不可用，请在自启动管理中重新选择。");
+        {
+            if (available.FirstOrDefault(item.Same) is { } found) current.Add(found);
+            else if (!items.Inactive(item))
+                throw new InvalidDataException($"“{item.Label}”目前无法屏蔽，请在自启动管理中取消选择。");
+        }
+        return [.. current];
     }
 
     internal static StartupFilter? Begin(StartupItems items, StartupItem[]? selected)
@@ -51,7 +57,12 @@ internal sealed class StartupFilter : IDisposable
         var filter = new StartupFilter(items);
         try
         {
-            Check(items, selected);
+            selected = Check(items, selected);
+            if (selected.Length == 0)
+            {
+                filter.Dispose();
+                return null;
+            }
             using var owner = Process.GetCurrentProcess();
             Guid id = Guid.NewGuid();
             var markers = selected.Select(item => items.Marker(item, Token(id, item))).ToArray();
