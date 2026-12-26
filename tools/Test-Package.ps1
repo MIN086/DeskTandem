@@ -29,6 +29,29 @@ function Invoke-SetupTest([string]$File, [string]$Options, [switch]$ExpectFailur
     if (($proc.ExitCode -eq 0) -eq [bool]$ExpectFailure) { throw "Unexpected exit code $($proc.ExitCode) for $File" }
 }
 
+# Another program briefly holds the command open while the uninstaller deletes files.
+function Invoke-BusyUninstall {
+    $viewer = "$install\DeskTandem.Viewer\anode.exe"
+    $held = if (Test-Path -LiteralPath $command) { [IO.File]::OpenRead($command) }
+    try {
+        $proc = Start-Process -FilePath $uninstall -ArgumentList $silent -WindowStyle Hidden -PassThru
+        $null = $proc.Handle
+        for ($i = 0; $i -lt 600 -and !$proc.HasExited -and (Test-Path -LiteralPath $viewer); $i++) { Start-Sleep -Milliseconds 50 }
+        Start-Sleep -Seconds 1
+    } finally { if ($held) { $held.Dispose() } }
+    $proc.WaitForExit()
+    if ($proc.ExitCode) { throw "Unexpected exit code $($proc.ExitCode) for $uninstall" }
+    # The uninstaller deletes itself shortly after it reports success.
+    for ($i = 0; $i -lt 40 -and (Test-Path -LiteralPath $uninstall); $i++) { Start-Sleep -Milliseconds 250 }
+}
+
+function Test-Removed {
+    $left = @(Get-ChildItem -LiteralPath $install -Recurse -Force -File | Where-Object FullName -ne $marker | ForEach-Object FullName)
+    if ($left) { throw "Uninstall left files: $($left -join ', ')" }
+    if (Test-Path -LiteralPath $registration) { throw 'Uninstall left its registration.' }
+    if ((Get-Content -LiteralPath $marker) -ne 'keep') { throw 'Uninstall did not preserve an unrelated file.' }
+}
+
 function Test-Preferences {
     $saved = Get-ItemProperty -LiteralPath $preferences
     if ($saved.InstallDir -ne $install -or $saved.DesktopIcon -ne 0) { throw 'Incorrect installation preferences.' }
@@ -132,15 +155,14 @@ try {
     if (!$Signed -and (Get-FileHash -LiteralPath $ui).Hash -eq $before) { throw 'Reinstall did not repair the UI.' }
 } finally {
     if (Test-Path -LiteralPath $uninstall) {
-        Invoke-SetupTest $uninstall $silent
+        Invoke-BusyUninstall
         Test-Preferences
         Remove-ItemProperty -LiteralPath $preferences -Name 'InstallDir','DesktopIcon'
         $key = Get-Item -LiteralPath $preferences
         if (!$key.ValueCount -and !$key.SubKeyCount) { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('Software\DeskTandem') }
     }
 }
-if ((Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $command) -or
-    (Get-Content -LiteralPath $marker) -ne 'keep') { throw 'Uninstall did not preserve the correct files.' }
+Test-Removed
 Remove-Item -LiteralPath $marker
 [IO.Directory]::Delete($install)
 Write-Output "Verified $name including installation, MCP, upgrade and removal."

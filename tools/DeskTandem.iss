@@ -200,6 +200,21 @@ begin
   Result := not RegValueExists(HKCU, '{#Preferences}', Name) or RegDeleteValue(HKCU, '{#Preferences}', Name);
 end;
 
+{ Inno tries each file once and still reports success if another program has it open. }
+procedure DeleteProgram(Name: String);
+var
+  Path: String;
+  Attempt: Integer;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  for Attempt := 1 to 40 do
+  begin
+    if not FileExists(Path) or DeleteFile(Path) then Exit;
+    Sleep(250);
+  end;
+  Log('Still in use: ' + Path);
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Code: Integer;
@@ -218,9 +233,16 @@ begin
     Problem := '无法运行卸载检查。请修复安装后重试。'
   else case Code of
     0: begin
-      if not PurgeData then Exit;
-      if RemovePreference('InstallDir') and RemovePreference('DesktopIcon') then Exit;
-      Problem := '未能清除安装偏好，请检查当前账户的注册表权限。';
+      if PurgeData then
+        if not (RemovePreference('InstallDir') and RemovePreference('DesktopIcon')) then
+          Problem := '未能清除安装偏好，请检查当前账户的注册表权限。';
+      if Problem = '' then
+      begin
+        DeleteProgram('DeskTandem.Viewer\anode.exe');
+        DeleteProgram('{#Executable}');
+        DeleteProgram('DeskTandem\DeskTandem.exe');
+        Exit;
+      end;
     end;
     2: Problem := '无法移除智能体接入项或 Skill。请在设置的“智能体”页检查客户端命令行、注册和 Skill 状态后重试。';
     3: Problem := '个人数据未能全部清理。请检查用户目录和凭据管理器。';
