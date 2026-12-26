@@ -11,6 +11,7 @@ internal static partial class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         CheckUninstall();
+        CheckSkill();
         string path = Path.Combine(AppContext.BaseDirectory, $"settings-{Guid.NewGuid():N}.json");
         try
         {
@@ -65,19 +66,19 @@ internal static partial class Program
                 var tabs = controls.OfType<TabControl>().Single();
                 Require(tabs.AccessibleName == "设置分类" && tabs.TabPages.Cast<TabPage>().Select(p => p.Text)
                     .SequenceEqual(["智能体", "桌面", "登录与启动"]), "Settings tab categories");
-                string[] names = ["Codex", "Claude Code", "Antigravity", "重新检测", "修复", "复制配置",
+                string[] names = ["Codex", "Claude Code", "Antigravity", "重新检测", "修复", "安装 Skill", "移除 Skill", "复制配置",
                     "分辨率", "宽度", "高度", "缩放比例", "登录后的窗口",
                     "在主机播放后台声音", "与主机共享剪贴板", "任务结束后保留桌面", "恢复默认值", "重新登录", "子会话自启动管理，已禁止 0 项", "关闭"];
                 Require(focusable.Select(c => c.AccessibleName).SequenceEqual(names), "Accessible names and tab order");
                 Require(focusable.All(c => string.IsNullOrEmpty(c.AccessibleDescription)), "No extra settings descriptions");
                 Require(focusable.All(c => c.TabStop) && controls.OfType<Label>().All(c => !c.TabStop), "Tab stops");
                 Require(controls.OfType<GroupBox>().Select(g => g.AccessibleName)
-                    .SequenceEqual(["其他客户端", "显示", "窗口", "共享", "复用", "账户", "子会话自启动"]), "Named groups");
+                    .SequenceEqual(["使用说明（Skill）", "其他客户端", "显示", "窗口", "共享", "复用", "账户", "子会话自启动"]), "Named groups");
                 Require(form.AcceptButton == null && form.CancelButton == focusable[^1], "Escape closes, Enter saves nothing");
-                Require(focusable.Take(5).All(c => !c.Enabled) &&
+                Require(focusable.Take(7).All(c => !c.Enabled) &&
                     controls.OfType<TextBox>().Take(3).All(t => t.Text == "未检测。" && t.ReadOnly && t.TabStop),
                     "Agent switches stay idle without detection");
-                Require(!focusable[7].Enabled && !focusable[8].Enabled, "Disabled dimensions when following primary");
+                Require(!focusable[9].Enabled && !focusable[10].Enabled, "Disabled dimensions when following primary");
                 Require(form.ActiveControl == tabs && tabs.SelectedIndex == 0, "Initial category focus");
                 Require(Shortcut(form, Keys.Control | Keys.Tab) && tabs.SelectedIndex == 1 &&
                     Shortcut(form, Keys.Control | Keys.Shift | Keys.Tab) && tabs.SelectedIndex == 0,
@@ -85,44 +86,44 @@ internal static partial class Program
                 Require(Shortcut(form, Keys.Control | Keys.Shift | Keys.Tab) && tabs.SelectedTab?.Text == "登录与启动" &&
                     Shortcut(form, Keys.Control | Keys.Tab) && tabs.SelectedIndex == 0, "Wrap through the last page");
                 tabs.SelectedIndex = 1;
-                Require(form.SelectNextControl(tabs, true, true, true, false) && form.ActiveControl == focusable[6], "Tab enters page");
-                Require(form.SelectNextControl(focusable[6], true, true, true, false) && form.ActiveControl == focusable[9],
+                Require(form.SelectNextControl(tabs, true, true, true, false) && form.ActiveControl == focusable[8], "Tab enters page");
+                Require(form.SelectNextControl(focusable[8], true, true, true, false) && form.ActiveControl == focusable[11],
                     "Tab skips fixed dimensions");
                 Require(controls.OfType<ComboBox>().Take(2).All(c => c.SelectedIndex == 0 && c.Text.StartsWith("跟随主屏")),
                     "Follow primary labels");
-                foreach (char key in "XQGTPYRWHZVACUDLM")
+                foreach (char key in "XQGTPIEYRWHZVACUDLM")
                     Require(controls.Count(c => Control.IsMnemonic(key, c.Text)) == 1, $"Mnemonic {key}");
                 Require(!File.Exists(path), "Opening and browsing do not save");
-                var size = (ComboBox)focusable[6];
+                var size = (ComboBox)focusable[8];
                 size.SelectedIndex = 1;
                 Require(DeskSettings.Load(path) == defaults with { Width = 1280, Height = 720 }, "Preset saved at once");
                 size.SelectedIndex = size.Items.Count - 1;
-                Require(focusable[7].Enabled && focusable[8].Enabled, "Custom dimensions");
-                Require(form.SelectNextControl(size, true, true, true, false) && form.ActiveControl == focusable[7],
+                Require(focusable[9].Enabled && focusable[10].Enabled, "Custom dimensions");
+                Require(form.SelectNextControl(size, true, true, true, false) && form.ActiveControl == focusable[9],
                     "Tab reaches custom width");
-                ((NumericUpDown)focusable[7]).Value = 1780;
-                ((NumericUpDown)focusable[8]).Value = 960;
-                ((ComboBox)focusable[9]).SelectedItem = "150%";
+                ((NumericUpDown)focusable[9]).Value = 1780;
+                ((NumericUpDown)focusable[10]).Value = 960;
+                ((ComboBox)focusable[11]).SelectedItem = "150%";
                 var preview = controls.OfType<Label>().Single(l => l.Text.StartsWith("1780 × 960"));
-                ((NumericUpDown)focusable[7]).Value = 1779;
+                ((NumericUpDown)focusable[9]).Value = 1779;
                 Require(preview.Text.Contains("尚未保存") && DeskSettings.Load(path).Width == 1780, "Invalid width stays unsaved");
-                ((NumericUpDown)focusable[7]).Value = 1780;
+                ((NumericUpDown)focusable[9]).Value = 1780;
                 Require(DeskSettings.Load(path) == defaults with { Width = 1780, Height = 960, Scale = 150 }, "Custom size saved");
-                Require(form.SelectNextControl(focusable[9], true, true, true, false) && form.ActiveControl == focusable[10],
+                Require(form.SelectNextControl(focusable[11], true, true, true, false) && form.ActiveControl == focusable[12],
                     "Tab reaches first window option");
-                var window = (ComboBox)focusable[10];
+                var window = (ComboBox)focusable[12];
                 Require(window.Text == "隐藏到托盘" && window.Items.Count == 3, "Window modes");
                 window.SelectedIndex = 1;
-                CheckSpace((CheckBox)focusable[11]);
-                CheckSpace((CheckBox)focusable[12]);
+                CheckSpace((CheckBox)focusable[13]);
+                CheckSpace((CheckBox)focusable[14]);
                 tabs.SelectedIndex = 2;
-                Require(Shortcut(form, Keys.Alt | Keys.U) && tabs.SelectedIndex == 1 && form.ActiveControl == focusable[13],
+                Require(Shortcut(form, Keys.Alt | Keys.U) && tabs.SelectedIndex == 1 && form.ActiveControl == focusable[15],
                     "Keep time shortcut");
-                var keep = (ComboBox)focusable[13];
+                var keep = (ComboBox)focusable[15];
                 Require(keep.SelectedIndex == 0 && keep.Items.Count == 5, "No implicit keeping");
                 Require(controls.OfType<Label>().All(l => l.LiveSetting == System.Windows.Forms.Automation.AutomationLiveSetting.Off),
                     "No live regions repeat what the screen reader reads");
-                CheckQuietNumber((NumericUpDown)focusable[7]);
+                CheckQuietNumber((NumericUpDown)focusable[9]);
                 keep.SelectedIndex = 3;
                 Require(DeskSettings.Load(path).KeepMinutes == 30, "Keep time saves immediately without starting a desktop");
                 form.Size = form.MinimumSize;
@@ -197,6 +198,7 @@ internal static partial class Program
             Application.Run(context);
             if (uiFailure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(uiFailure).Throw();
             CheckAgents(host, path);
+            CheckSkillPage(host, path);
             CheckLogin(host, path);
             CheckLoginWindow(host, false);
             CheckLoginWindow(host, true);

@@ -50,7 +50,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Build.ps1
 ```
 
 1. 在任务列表按 **Alt+P** 打开设置。进入设置时无需登录。
-2. 在“智能体”页勾选 Codex、Claude Code 或 Antigravity。查看该项的检测结果，注册成功后重启对应客户端。其他支持本地 stdio 的客户端可用“复制配置”，见 [MCP 接入说明](docs/mcp.md)。
+2. 在“智能体”页勾选 Codex、Claude Code 或 Antigravity。查看该项的检测结果，注册成功后重启对应客户端。再按“安装 Skill”，让智能体知道什么时候该用并肩桌面，见 [Skill 说明](docs/guide.md#安装-skill)。其他支持本地 stdio 的客户端可用“复制配置”，见 [MCP 接入说明](docs/mcp.md)。
 3. 在智能体的对话里试试下面的任务。需要登录时，在本机“并肩桌面登录”窗口输入当前 Windows 账户的密码。请勿将密码发给智能体。
 
 > 请用并肩桌面新建任务，名称为“首次验证”。在子会话里运行 `cmd.exe /d /c echo DeskTandem-OK`，把输出和退出码告诉我。最后释放任务并确认清理状态。桌面不可用时请停下，不要改在主桌面运行。

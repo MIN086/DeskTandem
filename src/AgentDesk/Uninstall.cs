@@ -18,7 +18,11 @@ internal static class Uninstall
             active.Dispose();
             return 1;
         }
-        return await Clean(DeskSettings.DataDirectory, purge, AgentClients.UnregisterInstallation, SavedLogin.Forget);
+        return await Clean(DeskSettings.DataDirectory, purge, async () =>
+        {
+            await AgentClients.UnregisterInstallation();
+            AgentSkill.Uninstall(AgentClients.Read());
+        }, SavedLogin.Forget);
     }
 
     internal static async Task<int> Clean(string root, bool purge, Func<Task> unregister, Action forget)

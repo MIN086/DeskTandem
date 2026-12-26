@@ -36,7 +36,8 @@ internal sealed partial class SettingsForm : Form
 
     internal SettingsForm(string path,
         Func<Task<bool>>? relogin = null, Func<CancellationToken, Task<AgentStatus[]>>? checkAgents = null,
-        Func<AgentClient, bool, CancellationToken, Task>? changeAgent = null, Func<bool>? hasLogin = null)
+        Func<AgentClient, bool, CancellationToken, Task>? changeAgent = null, Func<bool>? hasLogin = null,
+        Func<AgentClient[], SkillPlace[]>? readSkill = null)
     {
         this.path = path;
         this.hasLogin = hasLogin ?? SavedLogin.Exists;
@@ -60,7 +61,7 @@ internal sealed partial class SettingsForm : Form
         foreach (int minutes in DeskSettings.KeepChoices)
             keep.Items.Add(minutes == 0 ? "不保留，任务结束即注销" : minutes == 60 ? "1 小时" : $"{minutes} 分钟");
 
-        AddAgentsPage(checkAgents, changeAgent);
+        AddAgentsPage(checkAgents, changeAgent, readSkill);
         AddDesktopPage();
         AddLoginPage(relogin);
         Controls.Add(tabs);
@@ -99,6 +100,7 @@ internal sealed partial class SettingsForm : Form
             {
                 Keys.X => agentSwitches[0], Keys.Q => agentSwitches[1], Keys.G => agentSwitches[2],
                 Keys.T => recheckAgents, Keys.P => repairAgents, Keys.Y => copyConfig,
+                Keys.I => installSkill, Keys.E => removeSkill,
                 Keys.R => resolution, Keys.W => pixelsWide, Keys.H => pixelsHigh, Keys.Z => scale,
                 Keys.V => window, Keys.A => audio, Keys.C => clipboard, Keys.U => keep, Keys.D => defaults,
                 Keys.L => login, Keys.M => manage,

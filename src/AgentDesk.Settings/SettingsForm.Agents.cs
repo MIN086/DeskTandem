@@ -18,7 +18,8 @@ internal sealed partial class SettingsForm
     private bool agentChanging;
 
     // Without a check function (tests) the page stays idle and changes nothing.
-    private void AddAgentsPage(Func<CancellationToken, Task<AgentStatus[]>>? check, Func<AgentClient, bool, CancellationToken, Task>? change)
+    private void AddAgentsPage(Func<CancellationToken, Task<AgentStatus[]>>? check, Func<AgentClient, bool, CancellationToken, Task>? change,
+        Func<AgentClient[], SkillPlace[]>? skillPlaces)
     {
         checkAgents = check;
         changeAgent = change;
@@ -40,6 +41,7 @@ internal sealed partial class SettingsForm
         repairAgents.TabIndex = 1;
         buttons.Controls.AddRange([recheckAgents, repairAgents]);
         AddWide(page, buttons);
+        AddSkillGroup(page, skillPlaces);
         var other = AddGroup(page, "其他客户端");
         AddWide(other, Caption("其他支持本地 stdio 的客户端可使用以下配置。\n不想弹出登录窗口时，在 args 末尾加入 \"--no-prompt\"。"));
         configText.Text = AgentClients.ConfigJson().ReplaceLineEndings("\r\n");
@@ -101,6 +103,7 @@ internal sealed partial class SettingsForm
         }
         agentBusy = false;
         UpdateAgentControls();
+        RefreshSkill();
         if (announce) Announce(tabs, string.Join(" ", summary.Distinct()));
     }
 
@@ -110,6 +113,7 @@ internal sealed partial class SettingsForm
             agentSwitches[i].Enabled = !agentBusy && changeAgent != null &&
                 agents[i] is { Client.CanChange: true } status && (status.Registered || status.Client.Conflict == null);
         recheckAgents.Enabled = !agentBusy && checkAgents != null;
+        if (agentBusy) installSkill.Enabled = removeSkill.Enabled = false;
         repairAgents.Enabled = !agentBusy && changeAgent != null && agents.Any(s => s is { NeedsRepair: true, Client.CanChange: true });
     }
 

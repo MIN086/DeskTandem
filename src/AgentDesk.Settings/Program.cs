@@ -56,7 +56,7 @@ internal static class Program
         private static void ShowSettings(Form owner)
         {
             using var form = new SettingsForm(DeskSettings.FilePath, relogin: () => RunCommand("login"),
-                checkAgents: AgentClients.Check, changeAgent: AgentClients.Change);
+                checkAgents: AgentClients.Check, changeAgent: AgentClients.Change, readSkill: AgentSkill.Read);
             form.ShowDialog(owner);
         }
     }

@@ -41,7 +41,7 @@ Name: "zh"; MessagesFile: "{#Payload}\ChineseSimplified.isl"
 [Messages]
 SetupAppRunningError=请先结束桌面任务，关闭 %1 和连接它的智能体，再按确定继续安装。
 UninstallAppRunningError=请先结束桌面任务，关闭 %1 和连接它的智能体，再按确定继续卸载。
-ConfirmUninstall=要卸载 %1 并移除指向本安装目录的个人智能体接入项吗？项目共享配置会保留。
+ConfirmUninstall=要卸载 %1 并移除指向本安装目录的个人智能体接入项和未改动的 Skill 吗？项目共享配置会保留。
 
 [Tasks]
 ; Set the initial state before Inno applies upgrade and command-line choices.
@@ -222,7 +222,7 @@ begin
       if RemovePreference('InstallDir') and RemovePreference('DesktopIcon') then Exit;
       Problem := '未能清除安装偏好，请检查当前账户的注册表权限。';
     end;
-    2: Problem := '无法移除智能体接入项。请在设置中检查客户端命令行和注册状态后重试。';
+    2: Problem := '无法移除智能体接入项或 Skill。请在设置的“智能体”页检查客户端命令行、注册和 Skill 状态后重试。';
     3: Problem := '个人数据未能全部清理。请检查用户目录和凭据管理器。';
   else
     Problem := '请先恢复中断的任务和自启动项，并检查用户数据目录权限。';
