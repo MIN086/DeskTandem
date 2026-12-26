@@ -13,7 +13,7 @@ if ((Get-Item -LiteralPath $out -Force).Attributes -band [IO.FileAttributes]::Re
 if (!(Test-Path -LiteralPath $zip)) {
     $temp = "$zip.$([Guid]::NewGuid()).part"
     try {
-        curl.exe --disable --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 --max-time 240 --output $temp "https://codeload.github.com/skulitom/Anode/zip/$commit"
+        curl.exe --disable --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 8 --max-time 240 --output $temp "https://codeload.github.com/skulitom/Anode/zip/$commit"
         if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $temp).Hash -ne $expected) { throw 'Anode source download or verification failed.' }
         [IO.File]::Move($temp, $zip)
     } finally {

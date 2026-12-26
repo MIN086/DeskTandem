@@ -75,7 +75,7 @@ try {
     # Inno Setup 6.7.3 ships this translation in the source tree only.
     $translation = "$work\ChineseSimplified.isl"
     $url = 'https://raw.githubusercontent.com/jrsoftware/issrc/4adf37ed7f3fd2bd11c6836ba056e3de170fbabf/Files/Languages/Unofficial/ChineseSimplified.isl'
-    curl.exe --disable --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 --max-time 90 --output $translation $url
+    curl.exe --disable --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 8 --max-time 90 --output $translation $url
     if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $translation).Hash -ne '7D544B9BB1D142CFA11F2E5D3CC8ABE2E55F8E066C5124E3772675AA236E1278') {
         throw 'Inno Setup translation download or verification failed.'
     }
