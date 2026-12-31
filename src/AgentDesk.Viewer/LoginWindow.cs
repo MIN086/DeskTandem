@@ -22,9 +22,10 @@ internal sealed class LoginWindow : Form
     {
         Dock = DockStyle.Top, AutoSize = true, TabStop = false, TabIndex = 6
     };
+    private readonly string noPassword;
     private SecureString? accepted;
 
-    internal LoginWindow(string account, bool hasSaved)
+    internal LoginWindow(string account, bool hasSaved, bool autoFailed)
     {
         Text = AccessibleName = ProductNames.Login;
         StartPosition = FormStartPosition.CenterScreen;
@@ -33,7 +34,7 @@ internal sealed class LoginWindow : Form
         MinimizeBox = MaximizeBox = false;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(450, 294);
+        ClientSize = new Size(450, autoFailed ? 344 : 300);
         MinimumSize = new Size(400, 330);
         var panel = new TableLayoutPanel
         {
@@ -41,6 +42,10 @@ internal sealed class LoginWindow : Form
             TabStop = false, TabIndex = 0, AutoScroll = true
         };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        noPassword = autoFailed ? "请输入 Windows 账户密码。如果账户没有密码，请按“取消”后重试，或先在 Windows 设置中添加密码。"
+            : "请输入 Windows 账户密码。如果账户没有密码，请按“取消”，新建桌面时会自动登录。";
+        var reason = Note("Windows 未能自动登录，请输入账户密码。用 PIN 登录 Windows 时通常需要这一步，PIN 不能代替密码。", 0);
+        if (autoFailed) panel.Controls.Add(reason);
         panel.Controls.Add(Note("当前 Windows 账户(&A)", 0));
         panel.Controls.Add(new ComboBox
         {
@@ -75,6 +80,7 @@ internal sealed class LoginWindow : Form
         {
             if (TopLevel) Activate();
             password.Focus();
+            if (autoFailed) Announce(reason);
         };
         FormClosing += (_, _) =>
         {
@@ -99,9 +105,11 @@ internal sealed class LoginWindow : Form
     {
         error.Text = message;
         field.Select();
-        error.AccessibilityObject.RaiseAutomationNotification(AutomationNotificationKind.Other,
-            AutomationNotificationProcessing.MostRecent, message);
+        Announce(error);
     }
+
+    private static void Announce(Label label) => label.AccessibilityObject.RaiseAutomationNotification(
+        AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent, label.Text);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern unsafe int GetWindowText(nint window, char* buffer, int capacity);
@@ -113,7 +121,7 @@ internal sealed class LoginWindow : Form
         try
         {
             int length = GetWindowText(password.Handle, buffer, SavedLogin.PasswordChars + 2);
-            if (length is <= 0 or > SavedLogin.PasswordChars) Explain(password, "请输入 Windows 账户密码。");
+            if (length is <= 0 or > SavedLogin.PasswordChars) Explain(password, noPassword);
             else
             {
                 accepted = new SecureString(buffer, length);
@@ -130,10 +138,10 @@ internal sealed class LoginWindow : Form
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
 
-    internal static SecureString Prompt(bool hasSaved, Action<bool> opened, out bool remember)
+    internal static SecureString Prompt(bool hasSaved, bool autoFailed, Action<bool> opened, out bool remember)
     {
         using var user = WindowsIdentity.GetCurrent();
-        using var dialog = new LoginWindow(user.Name, hasSaved);
+        using var dialog = new LoginWindow(user.Name, hasSaved, autoFailed);
         dialog.Shown += (_, _) => opened(GetForegroundWindow() == dialog.Handle && dialog.password.Focused);
         if (dialog.ShowDialog() != DialogResult.OK || dialog.accepted == null) throw new OperationCanceledException();
         remember = dialog.remember.Checked;

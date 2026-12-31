@@ -213,7 +213,7 @@ internal sealed partial class SettingsForm : Form
     private void ShowAccount() => ShowStatus(account, LoginState() switch
     {
         true => "本机已记住登录，新建桌面时自动使用。",
-        false => "未记住登录，新建桌面时需要在登录窗口中操作。",
+        false => "未保存密码，新建桌面时先由 Windows 自动登录，失败时再打开登录窗口。",
         null => "暂时无法读取 Windows 凭据，请稍后重试。"
     });
 

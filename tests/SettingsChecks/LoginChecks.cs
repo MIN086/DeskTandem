@@ -3,10 +3,10 @@ using System.Windows.Forms.Automation;
 
 internal static partial class Program
 {
-    private static void CheckLoginWindow(Panel host, bool saved)
+    private static void CheckLoginWindow(Panel host, bool saved, bool autoFailed)
     {
         const string user = @"TEST\Local";
-        using var form = new LoginWindow(user, saved) { TopLevel = false };
+        using var form = new LoginWindow(user, saved, autoFailed) { TopLevel = false };
         host.Controls.Add(form);
         form.Visible = true;
         Application.DoEvents();
@@ -28,7 +28,9 @@ internal static partial class Program
         Require(remember.Checked == saved && remember.AccessibleName == "记住密码", "Consent follows existing login");
         Require(controls.Where(c => c.TabStop).All(c => string.IsNullOrEmpty(c.AccessibleDescription) &&
             string.IsNullOrEmpty(c.AccessibilityObject.Description)), "Login controls have no extra descriptions");
-        Require(controls.OfType<Label>().Count(c => c.Text.Length > 0) == 2, "Only account and password labels at entry");
+        Require(controls.OfType<Label>().Count(c => c.Text.Length > 0) == (autoFailed ? 3 : 2) &&
+            controls.OfType<Label>().Any(c => c.Text.Contains("未能自动登录")) == autoFailed, "Reason appears only after automatic sign-in failed");
+        CheckLayout(form);
         Require(submit.AccessibleName == "确定" && cancel.AccessibleName == "取消" &&
             cancel.DialogResult == DialogResult.Cancel && controls.OfType<Label>().All(c => !c.TabStop), "Login actions");
         foreach (char key in "APROC")
@@ -41,7 +43,7 @@ internal static partial class Program
         Require(controls.OfType<Label>().All(l => l.LiveSetting == AutomationLiveSetting.Off),
             "Errors are announced once, without a live region");
         submit.PerformClick();
-        Require(controls.OfType<Label>().Any(l => l.Text.Contains("请输入")) && form.ActiveControl == input &&
+        Require(controls.OfType<Label>().Any(l => l.Text.Contains("账户没有密码")) && form.ActiveControl == input &&
             form.DialogResult == DialogResult.None, "Empty password rejected");
         input.Text = "test-only";
         remember.Checked = false;
@@ -57,7 +59,7 @@ internal static partial class Program
         Require(form.DialogResult == DialogResult.OK && remember.Checked != saved, "Accept with or without remembering");
         form.Close();
 
-        using var cancelled = new LoginWindow(user, saved) { TopLevel = false };
+        using var cancelled = new LoginWindow(user, saved, autoFailed) { TopLevel = false };
         host.Controls.Add(cancelled);
         cancelled.Visible = true;
         var otherInput = Controls(cancelled).OfType<TextBox>().Single();

@@ -16,6 +16,13 @@ internal static class Guard
         return child.Value;
     }
 
+    // A child session that never finished signing in has no host to identify it. Windows allows one connected child
+    // session, so a connected viewer on this channel proves which one it is.
+    public static int? Unfinished(JsonElement status, string channel, int parent, int? child) =>
+        child is > 0 && child != parent && status.TryGetProperty("viewerConnection", out var viewer) &&
+        viewer.GetInt32() == 1 && status.GetProperty("channel").GetString() == channel &&
+        status.GetProperty("parentSession").GetInt32() == parent ? child : null;
+
     public static int Check(JsonElement status, string channel, int parent, int? child,
         ViewerMode mode = ViewerMode.Hidden, int? residentHost = null)
     {
@@ -85,6 +92,14 @@ internal static class Guard
         Reject(JsonSerializer.SerializeToElement(taskbar with { pointerGuard = new { installed = true, forwarded = 1 } }), 3, ViewerMode.Normal);
         Reject(JsonSerializer.SerializeToElement(valid with { seat = new { session = 1 } }), 3);
         Reject(JsonSerializer.SerializeToElement(valid with { pointerGuard = new { installed = true, forwarded = 1 } }), 3);
+        var connected = new { channel = "test", parentSession = 1, viewerConnection = 1 };
+        var unfinished = JsonSerializer.SerializeToElement(connected);
+        if (Unfinished(unfinished, "test", 1, 3) != 3 || Unfinished(unfinished, "test", 1, null) != null ||
+            Unfinished(unfinished, "test", 1, 1) != null || Unfinished(unfinished, "other", 1, 3) != null ||
+            Unfinished(unfinished, "test", 2, 3) != null ||
+            Unfinished(JsonSerializer.SerializeToElement(new { state = "stopped" }), "test", 1, 3) != null ||
+            Unfinished(JsonSerializer.SerializeToElement(connected with { viewerConnection = 0 }), "test", 1, 3) != null)
+            throw new InvalidOperationException("未完成登录的会话保护自检失败。");
         if (!CanQuit(null, null) || !CanQuit(3, 3) || CanQuit(null, 4) || CanQuit(3, 4) || CanQuit(0, 0))
             throw new InvalidOperationException("退出保护自检失败。");
 

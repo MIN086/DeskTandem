@@ -193,7 +193,7 @@ internal static class Program
             if (args[0] == "check")
             {
                 Console.WriteLine($"{ProductNames.Name}（{ProductNames.Command}）设置文件位置 {DeskSettings.FilePath}");
-                Console.WriteLine(SavedLogin.Exists() ? "本机已记住登录，新建桌面时自动使用。" : "未保存登录。");
+                Console.WriteLine(SavedLogin.Exists() ? "本机已记住登录，新建桌面时自动使用。" : "未保存密码，新建桌面时先由 Windows 自动登录。");
                 Console.WriteLine(settings.KeepMinutes == 0 ? "任务结束后注销桌面。"
                     : $"任务结束后保留桌面 {settings.KeepMinutes} 分钟，供下一任务使用。");
                 StartupFilter.Check(StartupItems.Logon, settings.BlockStartup);
@@ -312,13 +312,14 @@ internal static class Program
         string login, CancellationTokenSource limit, Guid? creator)
     {
         bool operating = command == "operate";
-        bool interactive = login == "manual";
+        bool interactive = login is "manual" or "prompt";
         bool loginOnly = command == "login";
         var ct = limit.Token;
         ct.ThrowIfCancellationRequested();
         if (Child() != null) throw new InvalidOperationException("子会话已占用。");
         if (interactive) limit.CancelAfter(TimeSpan.FromMinutes(12));
         if (login == "saved") Console.WriteLine("正在使用已保存的本机登录。");
+        if (login == "auto") Console.WriteLine("正在由 Windows 自动登录。");
         Console.WriteLine($"即将创建子会话，通道 {Channel}。");
         using var resident = command == "resident" ? new ResidentDesktop(Channel, settings.KeepMinutes, settings.Display(), creator) : null;
         resident?.CheckCreator();
@@ -344,7 +345,8 @@ internal static class Program
         {
             if (interactive && !await SavedLogin.PassForegroundTo(daemon))
                 Console.WriteLine($"Windows 未授予激活权限，如窗口未在前台，请用 Alt+Tab 切到“{ProductNames.Login}”。");
-            bool reportedFocus = false;
+            var signingIn = Stopwatch.StartNew();
+            bool reportedFocus = false, signedIn = false;
             string? previous = null;
             while (true)
             {
@@ -364,7 +366,17 @@ internal static class Program
                     Console.WriteLine(loginState == "focused" ? "waiting_for_login 等待本人登录，密码框已获得前台焦点。"
                         : $"waiting_for_login 请用 Alt+Tab 切到“{ProductNames.Login}”。");
                 }
-                if (state is "error" or "logon-error" or "detached")
+                // Absent until the viewer process answers.
+                signedIn |= status.TryGetProperty("loginComplete", out var complete) && complete.GetBoolean();
+                bool stopped = state is "error" or "logon-error" or "detached";
+                // Windows may leave the child session at a sign-in screen without reporting an error.
+                if (login == "auto" && !signedIn && (stopped || signingIn.Elapsed > AutoLoginLimit))
+                {
+                    owned = Guard.Unfinished(status, Channel, Parent, Child());
+                    Console.WriteLine("Windows 未能自动登录。");
+                    return SavedLogin.Required;
+                }
+                if (stopped)
                 {
                     if (loginState == "cancelled") return SavedLogin.Cancelled;
                     if (login == "saved" && loginState == "rejected")
@@ -373,7 +385,7 @@ internal static class Program
                         return SavedLogin.Required;
                     }
                     if (interactive && state == "logon-error")
-                        throw new InvalidOperationException("登录未完成。请使用 Windows 账户密码，不能用 PIN。原有保存项保持不变。");
+                        throw new InvalidOperationException("Windows 未接受登录。请确认输入的是此账户的 Windows 密码，不是 PIN。原有保存项保持不变。");
                     throw new InvalidOperationException($"未能建立子会话，请检查通道 {Channel} 的本地日志。");
                 }
                 if (state != previous) Console.WriteLine($"会话状态 {state}");
@@ -444,15 +456,19 @@ internal static class Program
         }
     }
 
+    private static readonly TimeSpan AutoLoginLimit = TimeSpan.FromSeconds(40);
+
     // Cancellation can arrive after WTS assigns a session but before the first ready reply.
     private static async Task<int?> ConfirmStartingDesktop(McpClient client, Process daemon)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var waited = Stopwatch.StartNew();
         while (!daemon.HasExited && Child() != null)
         {
             var status = await Call(client, "seat_status", timeout.Token);
             if (status.GetProperty("state").GetString() == "ready")
                 return Guard.Identity(status, Channel, Parent, Child());
+            if (waited.Elapsed > TimeSpan.FromSeconds(7)) return Guard.Unfinished(status, Channel, Parent, Child());
             await Task.Delay(250, timeout.Token);
         }
         return null;
@@ -464,8 +480,14 @@ internal static class Program
         if (!daemon.HasExited && Guard.CanQuit(owned, Child()))
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            using var quit = Start("quit");
-            await Task.WhenAll(quit.WaitForExitAsync(timeout.Token), daemon.WaitForExitAsync(timeout.Token));
+            // A viewer that is still starting cannot receive the first request yet.
+            while (!daemon.HasExited)
+            {
+                using var quit = Start("quit");
+                await quit.WaitForExitAsync(timeout.Token);
+                await Task.WhenAny(daemon.WaitForExitAsync(timeout.Token), Task.Delay(500, timeout.Token));
+                timeout.Token.ThrowIfCancellationRequested();
+            }
         }
         if (Child() != null || !daemon.HasExited)
             throw new InvalidOperationException($"仍有会话，未强制注销，请核对通道 {Channel}。");

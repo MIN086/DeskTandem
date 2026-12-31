@@ -37,12 +37,14 @@ internal static partial class SavedLogin
 
     internal static async Task<int> Run(bool force, bool unattended, bool saved, Func<string, Task<int>> start)
     {
-        if (!force && saved)
+        if (force) return unattended ? Required : await start("manual");
+        // Windows can sign the same user in to a child session by itself. An account without a password has no other way.
+        foreach (string mode in saved ? ["saved", "auto"] : new[] { "auto" })
         {
-            int result = await start("saved");
+            int result = await start(mode);
             if (result != Required) return result;
         }
-        return unattended ? Required : await start("manual");
+        return unattended ? Required : await start("prompt");
     }
 
     [DllImport("user32.dll", SetLastError = true)]

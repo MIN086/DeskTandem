@@ -200,8 +200,9 @@ internal static partial class Program
             CheckAgents(host, path);
             CheckSkillPage(host, path);
             CheckLogin(host, path);
-            CheckLoginWindow(host, false);
-            CheckLoginWindow(host, true);
+            CheckLoginWindow(host, false, false);
+            CheckLoginWindow(host, true, false);
+            CheckLoginWindow(host, false, true);
             Console.WriteLine("Login modes, protected input, initial focus, consent, layout and keyboard order passed.");
             Console.WriteLine("Native checkbox state, accessibility notifications and isolated startup checks passed.");
             Console.WriteLine("Settings UI, keyboard order, instant save, reset, CLI arguments and invalid input passed.");
@@ -214,25 +215,30 @@ internal static partial class Program
 
     private static void CheckLogin(Panel parent, string path)
     {
-        static void Scenario(bool saved, bool force, bool unattended, int first, int expected, params string[] modes)
+        static void Scenario(bool saved, bool force, bool unattended, int[] results, int expected, params string[] modes)
         {
             var calls = new List<string>();
             int result = SavedLogin.Run(force, unattended, saved, mode =>
             {
                 calls.Add(mode);
-                return Task.FromResult(calls.Count == 1 ? first : 0);
+                return Task.FromResult(results[calls.Count - 1]);
             }).GetAwaiter().GetResult();
             Require(result == expected && calls.SequenceEqual(modes), "Login attempts " + string.Join(",", modes));
         }
-        Scenario(false, false, false, 0, 0, "manual");
-        Scenario(false, false, true, 0, SavedLogin.Required);
-        Scenario(true, false, true, 0, 0, "saved");
-        Scenario(true, false, false, 0, 0, "saved");
-        Scenario(true, false, false, 1, 1, "saved");
-        Scenario(true, false, false, SavedLogin.Required, 0, "saved", "manual");
-        Scenario(true, false, true, SavedLogin.Required, SavedLogin.Required, "saved");
-        Scenario(true, true, false, SavedLogin.Cancelled, SavedLogin.Cancelled, "manual");
-        Scenario(false, false, false, SavedLogin.Required, SavedLogin.Required, "manual");
+        const int required = SavedLogin.Required, cancelled = SavedLogin.Cancelled;
+        Scenario(false, false, false, [0], 0, "auto");
+        Scenario(false, false, true, [0], 0, "auto");
+        Scenario(false, false, true, [required], required, "auto");
+        Scenario(false, false, false, [required, 0], 0, "auto", "prompt");
+        Scenario(false, false, false, [required, cancelled], cancelled, "auto", "prompt");
+        Scenario(false, false, false, [1], 1, "auto");
+        Scenario(true, false, true, [0], 0, "saved");
+        Scenario(true, false, false, [1], 1, "saved");
+        Scenario(true, false, false, [required, 0], 0, "saved", "auto");
+        Scenario(true, false, false, [required, required, 0], 0, "saved", "auto", "prompt");
+        Scenario(true, false, true, [required, required], required, "saved", "auto");
+        Scenario(true, true, false, [cancelled], cancelled, "manual");
+        Scenario(false, true, false, [required], required, "manual");
 
         using (var unavailable = new SettingsForm(path, relogin: () => Task.FromResult(false),
             hasLogin: () => throw new System.ComponentModel.Win32Exception(5)) { TopLevel = false })

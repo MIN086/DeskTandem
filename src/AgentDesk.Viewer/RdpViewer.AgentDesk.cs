@@ -43,7 +43,7 @@ internal sealed partial class RdpViewer
     private PendingChange? _pendingLogin;
     private volatile string? _loginState;
     internal string? LoginState => _loginState;
-    private bool HasLogin => _login is "manual" or "saved";
+    private bool HasLogin => _login is "manual" or "prompt" or "saved" or "auto";
 
     private void PrepareLogin(object control)
     {
@@ -51,16 +51,22 @@ internal sealed partial class RdpViewer
         if (_loginState != null || Dispatch.Get(control, "Server") is not "localhost" ||
             ((IMsRdpExtendedSettings)control).GetProperty("ConnectToChildSession") is not true)
             throw new InvalidOperationException("只允许一次本机子会话登录。");
+        if (_login == "auto")
+        {
+            // Windows supplies the current sign-in. Setting a user name or an empty password would be refused.
+            _loginState = "supplied";
+            return;
+        }
         _loginState = "preparing";
         SecureString? password = null;
         try
         {
             Dispatch.Set(control, "Domain", Environment.UserDomainName);
             Dispatch.Set(control, "UserName", Environment.UserName);
-            bool hasSaved = _login == "manual" && SavedLogin.Exists();
+            bool hasSaved = _login != "saved" && SavedLogin.Exists();
             bool remember = false;
             password = _login == "saved" ? SavedLogin.ForChildSession() :
-                LoginWindow.Prompt(hasSaved, focused => _loginState = focused ? "focused" : "background", out remember);
+                LoginWindow.Prompt(hasSaved, _login == "prompt", focused => _loginState = focused ? "focused" : "background", out remember);
             // Another app may have taken the slot while the user was entering a password.
             if (ChildSession.TryGetId() != null)
                 throw new InvalidOperationException("子会话已被占用。");
