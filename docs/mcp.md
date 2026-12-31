@@ -31,7 +31,7 @@
 
 ### 1. 检查并申请桌面
 
-调用 `desktop_status`，参数为 `{}`。只有 `status` 为 `available` 才继续。它检查当前能否接收任务，不能代替 Windows 环境自检。
+调用 `desktop_status`，参数为 `{}`。`available` 表示可以立即使用，`busy` 表示有任务在用，此时申请会自动排队，`queued` 是已在排队的任务数。其他状态先处理问题。它检查当前能否接收任务，不能代替 Windows 环境自检。
 
 以下 UUID 仅作格式示例。`title` 会显示在本机任务历史中，请用不含隐私的单行文字，最长 64 个字符。
 
@@ -47,7 +47,7 @@
 
 ### 2. 等待桌面就绪
 
-收到 `task_id` 后查询进度。遇到 `starting` 或 `waiting_for_login` 时继续等待。只有 `ready` 允许操作桌面。任何阶段遇到 `done: true` 都停止操作，检查 `status`、`reason` 和 `cleanup`。
+收到 `task_id` 后查询进度。`queued` 表示正在排队，`position` 为 1 就是下一个，轮到时会自动启动。遇到 `starting` 或 `waiting_for_login` 时继续等待。只有 `ready` 允许操作桌面。任何阶段遇到 `done: true` 都停止操作，检查 `status`、`reason` 和 `cleanup`。
 
 ```json
 {
@@ -125,8 +125,9 @@
 
 ## 超时、取消和重试
 
+- **排队**　整台电脑同一时刻只有一个桌面。桌面被占用时，`desktop_open` 照常返回 `task_id`，状态为 `queued`，按申请先后依次使用。排队期间请每隔一两分钟查询一次，连续 10 分钟没有查询会以 `idle_timeout` 结束，客户端退出也会离开队列。不再需要时用 `desktop_cancel_task` 退出。最多 16 项任务排队，超出时 `desktop_open` 返回 `busy`。前一项任务清理未确认时，排队的任务会以 `cleanup_required` 为原因结束。自己占用桌面时再次申请，要等自己先释放。
 - **设置覆盖**　省略桌面参数即使用用户设置。`width` 和 `height` 必须成对传入，宽度为偶数。`scale` 取受支持的百分比，`audio` 控制声音。`clipboard` 只接受 `false`，智能体不能主动开启共享。参数变化可能注销空闲桌面，修改前请确认其中的工作已保存。
-- **等待时间**　`desktop_get_task` 用 `wait_ms`，最多 5 秒。`desktop_exec` 和 `desktop_job` 用 `waitMs`，一次最多等 10 秒。`executionTimeoutMs` 控制命令本身的运行时限，最大 30 分钟。没有运行中的命令、也没有待处理的协助时，连续 10 分钟没有桌面操作会超时。查询任务进度不会续期。协助最长等待 15 分钟。
+- **等待时间**　`desktop_get_task` 用 `wait_ms`，最多 5 秒。`desktop_exec` 和 `desktop_job` 用 `waitMs`，一次最多等 10 秒。`executionTimeoutMs` 控制命令本身的运行时限，最大 30 分钟。没有运行中的命令、也没有待处理的协助时，连续 10 分钟没有桌面操作会超时。桌面就绪后，查询任务进度不会续期。协助最长等待 15 分钟。
 - **只取消一条命令**　用 `desktop_job` 的 `action: "cancel"` 和 `jobId`。忘记编号时可只传 `task_id` 和 `action: "list"`。如释放时收到 `jobs_running`，先处理仍在运行的命令。要终止整项任务，用 `desktop_cancel_task` 后继续查到 `done`。
-- **断线或超时**　持有 `task_id` 时，可在同一 Windows 主会话重连查询。已归档的任务状态可查询 24 小时，手动清除历史会提前失效。归档不保存命令输出，请在释放前读完。`busy` 表示资源被占用，`duplicate_request` 表示该请求编号已用过，`startup_items_unavailable` 表示用户需要[处理自启动项](guide.md#处理自启动和异常退出)。若没有收到编号，或出现 `operation_uncertain`、`launch_unconfirmed`，先核对任务列表、窗口或命令状态。不要用新编号重复提交结果未知的操作。
+- **断线或超时**　持有 `task_id` 时，可在同一 Windows 主会话重连查询。已归档的任务状态可查询 24 小时，手动清除历史会提前失效。归档不保存命令输出，请在释放前读完。`busy` 表示排队已满，`duplicate_request` 表示该请求编号已用过，`startup_items_unavailable` 表示用户需要[处理自启动项](guide.md#处理自启动和异常退出)。若没有收到编号，或出现 `operation_uncertain`、`launch_unconfirmed`，先核对任务列表、窗口或命令状态。不要用新编号重复提交结果未知的操作。
 - **意外结束**　收到 `stopped_by_user` 时尊重用户的停止操作。遇到 `cleanup_required` 时暂停提交，请用户按[恢复步骤](guide.md#处理自启动和异常退出)核实桌面和自启动项。

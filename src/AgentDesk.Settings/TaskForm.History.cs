@@ -6,8 +6,10 @@ namespace AgentDesk.Settings;
 internal sealed partial class TaskForm
 {
     private TaskRow? live;
+    private TaskRow[] queue = [];
     private TaskRow[] history = [];
-    private bool NoTasks => live == null && history.Length == 0;
+    private TaskRow[] Current => live == null ? queue : [live, .. queue];
+    private bool NoTasks => Current.Length == 0 && history.Length == 0;
     private TaskRow? Selected => tasks.SelectedItems.Count == 1 ? tasks.SelectedItems[0].Tag as TaskRow : null;
     private DateTime historyStamp;
     private bool syncing, clearing;
@@ -30,13 +32,15 @@ internal sealed partial class TaskForm
         {
             var stamp = ledger.LastChange;
             var current = ledger.Current();
+            var waiting = ledger.Waiting();
             bool changed = current?.Request != live?.Id;
-            bool rebuild = force || changed || taskError != null || current == null && stamp != historyStamp;
+            bool rebuild = force || changed || taskError != null || current == null && stamp != historyStamp || QueueChanged();
             if (rebuild)
             {
                 var rows = await Task.Run(() => ledger.Archive().Select(item => new TaskRow(item.Entry, item.Ended)).ToArray());
                 if (IsDisposed) return;
                 current = ledger.Current();
+                waiting = ledger.Waiting();
                 changed = current?.Request != live?.Id;
                 history = rows;
                 historyStamp = stamp;
@@ -44,17 +48,20 @@ internal sealed partial class TaskForm
             syncing = true;
             if (changed || current?.View.Done != live?.Entry.View.Done) { kept = null; residentError = null; }
             live = current == null ? null : new TaskRow(current);
+            queue = waiting.Select(entry => new TaskRow(entry)).ToArray();
             if (rebuild) RebuildList();
-            else if (live != null)
+            else foreach (var (row, index) in Current.Select((row, index) => (row, index)))
             {
                 // Do not replace the selected row or update a reading cursor for every timer tick.
-                var item = tasks.Items[0];
-                item.Tag = live;
-                string[] columns = live.Columns(DateTime.UtcNow);
+                var item = tasks.Items[index];
+                item.Tag = row;
+                string[] columns = row.Columns(DateTime.UtcNow);
                 for (int i = 0; i < columns.Length; i++)
                     if (item.SubItems[i].Text != columns[i]) item.SubItems[i].Text = columns[i];
             }
             taskError = null;
+
+            bool QueueChanged() => !waiting.Select(entry => entry.Request).SequenceEqual(queue.Select(row => row.Id));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or JsonException or InvalidDataException)
         {
@@ -81,9 +88,9 @@ internal sealed partial class TaskForm
         {
             tasks.Items.Clear();
             if (NoTasks) tasks.Items.Add("暂无任务");
-            if (live != null) Add(live);
+            foreach (var row in Current) Add(row);
             foreach (var row in history)
-                if (row.Id != live?.Id) Add(row);
+                if (Current.All(item => item.Id != row.Id)) Add(row);
         }
         finally { tasks.EndUpdate(); }
         if (restore != null)
@@ -129,10 +136,11 @@ internal sealed partial class TaskForm
             (kept == null ? "当前没有运行中的任务。" : $"当前没有运行中的任务。{kept.Describe()}");
         if (live?.Entry.View.Done == true && idle)
             message += "请先按 Alt+E 结束空闲桌面。";
+        if (queue.Length > 0 && taskError == null) message += $"{queue.Length} 项任务在排队。";
         if (status.Text != message) status.Text = message;
         Enable(view, !opening && (canView || idle));
         Enable(assist, !opening && canView && waiting);
-        Enable(stop, selectedLive && McpTasks.Cancellable(live!.Entry));
+        Enable(stop, taskError == null && Current.FirstOrDefault(item => item.Id == row?.Id) is { } target && McpTasks.Cancellable(target.Entry));
         Enable(end, idle && progress == null);
         Enable(resume, live?.Entry.View.Done == true && !idle && progress == null && taskError == null);
         clear.Enabled = !clearing && history.Length > 0 && taskError == null;
@@ -179,8 +187,9 @@ internal sealed partial class TaskForm
         {
             text.AppendLine("无法读取默认桌面设置。");
         }
-        text.AppendLine(live?.Details(diagnostic: true) ?? "当前没有运行中的任务。")
-            .AppendLine().AppendLine($"任务历史 {history.Length} 项，省略任务名称、命令参数、控件文字和截图。");
+        text.AppendLine(live?.Details(diagnostic: true) ?? "当前没有运行中的任务。");
+        foreach (var row in queue) text.AppendLine().AppendLine(row.Details(diagnostic: true));
+        text.AppendLine().AppendLine($"任务历史 {history.Length} 项，省略任务名称、命令参数、控件文字和截图。");
         foreach (var row in history) text.AppendLine().AppendLine(row.Details(diagnostic: true));
         return text.ToString();
     }

@@ -14,12 +14,13 @@ internal sealed record TaskRow(TaskEntry Entry, DateTime? Ended = null)
     };
 
     private TaskView View => Entry.View;
-    private DateTime Started => new(Entry.Worker.Started, DateTimeKind.Utc);
+    private DateTime Started => Entry.Began ?? new(Entry.Worker.Started, DateTimeKind.Utc);
     private string Session => (Entry.Desktop?.Session ?? View.Session) is int session
         ? $"子会话 {session}（{((Entry.Desktop?.Reused ?? View.Reused) == true ? "保留的桌面" : "一次性桌面")}）"
         : View.Done ? "未记录子会话" : "尚未连接";
     public string Phase => View.Status switch
     {
+        "queued" => $"排队第 {View.Position} 位",
         "starting" => "正在启动",
         "waiting_for_login" => "等待登录",
         "ready" => "正在运行",
@@ -42,6 +43,7 @@ internal sealed record TaskRow(TaskEntry Entry, DateTime? Ended = null)
         "worker_lost" => "执行进程意外退出",
         "cleanup_unconfirmed" => "未能确认清理",
         "busy" => "桌面被占用",
+        "cleanup_required" => "桌面需要先恢复",
         "startup_failed" => "桌面未能启动",
         "startup_items_unavailable" => "自启动项无法处理，请打开自启动管理",
         "desktop_lost" => "桌面连接中断",

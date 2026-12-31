@@ -10,8 +10,9 @@ internal static partial class Program
             var session = root.CreateSubdirectory(Path.Combine("mcp-v1", "1"));
             string settings = Path.Combine(root.FullName, "settings.json");
             string history = Path.Combine(session.FullName, $"{Guid.NewGuid():N}.json");
+            string queued = Path.ChangeExtension(history, ".queued");
             string unknown = Path.Combine(session.FullName, "mine.json");
-            foreach (var file in new[] { settings, history, unknown, log }) File.WriteAllText(file, "{}");
+            foreach (var file in new[] { settings, history, queued, unknown, log }) File.WriteAllText(file, "{}");
             int removed = 0, forgotten = 0;
             int Clean(bool purge = true, bool fail = false) => Uninstall.Clean(root.FullName, purge, () =>
             {
@@ -32,7 +33,7 @@ internal static partial class Program
             using (File.OpenRead(log))
                 Require(Clean() == 3 && forgotten == 0 && File.Exists(settings) && File.Exists(history),
                     "An in-use log prevents a successful purge");
-            Require(Clean() == 0 && forgotten == 1 && !File.Exists(settings) && !File.Exists(history) &&
+            Require(Clean() == 0 && forgotten == 1 && !File.Exists(settings) && !File.Exists(history) && !File.Exists(queued) &&
                 File.Exists(unknown) && !Directory.Exists(Path.Combine(root.FullName, "logs")),
                 "Opt-in uninstall deletes only known data including recent logs");
             CheckSessionLogs(root);

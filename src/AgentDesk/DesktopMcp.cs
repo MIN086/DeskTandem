@@ -21,7 +21,7 @@ internal sealed class DesktopMcp(bool noPrompt, McpTasks tasks)
     private static readonly object TaskId = new { type = "string", description = "Private task_id returned at admission. Do not share it." };
     private static readonly Tool[] Lifecycle =
     [
-        Describe("desktop_get_task", "Read progress and cleanup. Poll with wait_ms=5000 (maximum 5000 ms). " +
+        Describe("desktop_get_task", "Read progress and cleanup. While queued, position 1 is next. Poll with wait_ms=5000 (maximum 5000 ms). " +
             "Wait for ready before interacting. After release or cancellation wait for done and check cleanup.", new
         {
             task_id = TaskId, wait_ms = new { type = "integer", minimum = 0, maximum = 5000,
@@ -32,9 +32,13 @@ internal sealed class DesktopMcp(bool noPrompt, McpTasks tasks)
     ];
     private static readonly Tool[] General =
     [
-        Describe("desktop_status", "Check availability without starting a desktop or prompting for login.", new { }),
+        Describe("desktop_status", "Check availability without starting a desktop or prompting for login. " +
+            "When busy, desktop_open still works and queues the task. queued counts the tasks already waiting.", new { }),
         Describe("desktop_open", "Open a Windows child desktop for a user-authorized task. May prompt locally. Shared account and files. " +
-            "Supply a short, non-sensitive title in the user's language. Use a fresh UUID per intent. Poll desktop_get_task with wait_ms=5000 until ready, then use desktop_windows. Finish with desktop_release. " +
+            "Supply a short, non-sensitive title in the user's language. Use a fresh UUID per intent. " +
+            "There is one desktop per computer. If it is in use, the task gets status queued and starts by itself when its turn comes. " +
+            "Release your own desktop before opening another, or the new task waits for yours. " +
+            "Keep polling meanwhile, at least every few minutes: a queued task nobody polls for 10 minutes ends. Cancel it if no longer needed. Poll desktop_get_task with wait_ms=5000 until ready, then use desktop_windows. Finish with desktop_release. " +
             "Idle timeout 10 minutes. Never retry an uncertain submission with a new UUID. " +
             "Omit the display options to use the user's defaults. Other values apply to this desktop only and replace an idle kept desktop.",
             new
@@ -144,7 +148,7 @@ internal sealed class DesktopMcp(bool noPrompt, McpTasks tasks)
             {
                 case "desktop_status":
                     var state = await tasks.Availability(ct);
-                    return Reply(new { status = state, mode = "desktop", interactive = !noPrompt, idle_minutes = 10 });
+                    return Reply(new { status = state, queued = tasks.Waiting().Length, mode = "desktop", interactive = !noPrompt, idle_minutes = 10 });
                 case "desktop_open":
                     if (args["request_id"].GetString() is not { Length: 36 } key || !Guid.TryParseExact(key, "D", out var id) || id == Guid.Empty)
                         return Invalid("request_id", "Use a fresh nonzero UUID with hyphens for each new task.");
@@ -154,7 +158,9 @@ internal sealed class DesktopMcp(bool noPrompt, McpTasks tasks)
                         title.IndexOfAny(['\u2028', '\u2029']) >= 0))
                         return Invalid("title", "Supply a short single-line task name or omit title.");
                     var started = await tasks.Start(id, noPrompt, ct, options == new DesktopOptions() ? null : options, client, title);
-                    return started.Error != null ? Error(started.Error) : Reply(new { task_id = started.Token, status = "starting", done = false });
+                    if (started.Error != null) return Error(started.Error);
+                    var opened = tasks.Resolve(started.Token!)?.View;
+                    return Reply(new { task_id = started.Token, status = opened?.Status ?? "starting", position = opened?.Position, done = opened?.Done ?? false });
                 case "desktop_get_task":
                 case "desktop_cancel_task":
                     bool cancel = request.Name == "desktop_cancel_task";

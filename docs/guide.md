@@ -16,7 +16,7 @@ Set-Location -LiteralPath "$env:LOCALAPPDATA\Programs\DeskTandem"
 .\DeskTandem.Viewer\anode.exe doctor
 ```
 
-- **已经有桌面在用**　等待当前任务完成。保留的桌面空闲时可以直接接下一项任务。如果需要重新检查环境，先保存其中的工作，再在主窗口按 Alt+E 结束空闲桌面。
+- **已经有桌面在用**　等待当前任务完成。智能体申请的任务会自动排队，不需要重试。保留的桌面空闲时可以直接接下一项任务。如果需要重新检查环境，先保存其中的工作，再在主窗口按 Alt+E 结束空闲桌面。
 - **远程桌面主机或子会话未启用**　先核对 [Windows 版本与网络访问范围](https://learn.microsoft.com/zh-cn/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access)。公司管理的电脑请遵守管理员的配置。
 - **缺少文件或工具**　检查 `DeskTandem` 和 `DeskTandem.Viewer` 两个文件夹是否同级，核对构建有没有报错。不要把另一个版本的 `anode.exe` 单独替换进去。
 
@@ -80,6 +80,8 @@ Set-Location -LiteralPath "$env:LOCALAPPDATA\Programs\DeskTandem"
 | Alt+S | 确认后停止所选任务及其命令 |
 | Alt+E | 确认后注销空闲桌面，未保存的工作会丢失 |
 | Shift+F10 | 打开任务列表菜单，可导出诊断或清除历史 |
+
+多个智能体同时需要桌面时，后来的任务自动排队，按申请先后依次运行。列表中显示“排队第几位”，状态栏显示排队数量。选中排队的任务按 Alt+S 可以让它退出，不影响正在运行的任务。在查看器里结束保留的桌面时，排队的任务可能会先接着使用它。
 
 查看器平时仅供旁观。智能体请求协助时，查看器会尝试切到前台并显示请求正文。可用 Tab 和 Shift+Tab 回到正文重听。没有听清请求或不确定焦点位置时，先不要输入。
 

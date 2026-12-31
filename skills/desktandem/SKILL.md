@@ -26,14 +26,14 @@ description: 在并肩桌面（MCP desktandem）里运行 Windows 本机的界�
 工具名以 `desktop_` 开头，属于 `desktandem` 服务。工具列表里只有名称、没有参数说明时，先加载它们。
 
 1. **在主会话编译。** 编译不弹窗口，桌面只留给运行。
-2. **申请桌面。** `desktop_status` 为 `available` 后调用 `desktop_open`，传新的 `request_id`、用用户的语言写的简短 `title`，并且默认传 `audio: false` 和 `clipboard: false`。用户的设置可能开着这两项，省略时测试会在主桌面出声、覆盖用户的剪贴板。只有用户要求或测试确实需要时才放开：要在主桌面听到声音就传 `audio: true`，要与主桌面共享剪贴板就省略 `clipboard`，由用户的设置决定是否共享。用 `desktop_get_task` 等到 `ready`。
+2. **申请桌面。** 调用 `desktop_open`，传新的 `request_id`、用用户的语言写的简短 `title`，并且默认传 `audio: false` 和 `clipboard: false`。用户的设置可能开着这两项，省略时测试会在主桌面出声、覆盖用户的剪贴板。只有用户要求或测试确实需要时才放开：要在主桌面听到声音就传 `audio: true`，要与主桌面共享剪贴板就省略 `clipboard`，由用户的设置决定是否共享。用 `desktop_get_task` 等到 `ready`。返回 `queued` 表示别的任务在用，已经排上队，轮到时会自动启动，`position` 为 1 就是下一个。
 3. **运行。**
    - 命令和测试用 `desktop_exec`，`path` 写绝对路径，参数逐个放进 `args`，设好 `executionTimeoutMs`（最长 30 分钟，更长的测试分批跑）。它不带 shell，需要管道或脚本时显式启动 `powershell.exe`。
    - 用 `desktop_job` 从上次的 `cursor` 接着读，直到 `finished` 为真且 `hasMoreOutput` 为假，再看 `exitCode`。输出多时让测试写日志文件，文件两边共用。
    - 界面程序用 `desktop_run` 启动，用 `desktop_windows` 确认窗口确实在这个桌面里，再操作。优先用 `desktop_observe`、`desktop_element` 读写控件，截图只用于看外观。
 4. **释放。** 不论成败，读完输出后 `desktop_release`，等到 `done` 为真并检查 `cleanup`。返回 `jobs_running` 时先结束剩余命令。
 
-整台电脑只有一个并肩桌面，别的智能体也在用：连续几轮测试可以共用一次申请，转去长时间改代码或等用户答复之前先释放。
+整台电脑只有一个并肩桌面，别的智能体也在用：连续几轮测试可以共用一次申请，转去长时间改代码或等用户答复之前先释放。自己占着桌面时不要再申请一个，那样会等自己释放。
 
 ## 与主桌面共用的东西
 
@@ -46,7 +46,9 @@ description: 在并肩桌面（MCP desktandem）里运行 Windows 本机的界�
 
 | 情况 | 处理 |
 | --- | --- |
-| `busy` | 别的任务在用。每隔一分钟左右再查，约十分钟仍被占用就告诉用户 |
+| `queued` | 先做不需要桌面的工作，每隔一两分钟查一次，超过 10 分钟不查会失去位置。等了约十分钟就告诉用户，可以继续排。不再需要时用 `desktop_cancel_task` 退出 |
+| `busy` | `desktop_status` 返回它时照常申请，会自动排队。`desktop_open` 返回它表示排队已满，过几分钟再申请 |
+| 排队中结束，`reason` 为 `cleanup_required` | 前一个任务没有清理干净，需要用户在电脑上处理 |
 | 启动失败，且 `cleanup` 为 `complete` | 换新的 `request_id` 重试一次，再失败就告诉用户 |
 | `login_required`、`cleanup_required`、`startup_items_unavailable`、`desktop_unavailable` | 需要用户在电脑上处理，说明状态和要做的事 |
 | `stopped_by_user` | 用户主动停止了，停下来询问 |

@@ -89,8 +89,56 @@ internal static partial class Program
             "Release resets the modifier state and both sides work");
     }
 
+    private static void CheckQueuedTasks(Panel host, string path)
+    {
+        var folder = Directory.CreateTempSubdirectory("DeskTandem.QueueRows.");
+        try
+        {
+            var ledger = new McpTasks(folder.FullName);
+            using var self = Process.GetCurrentProcess();
+            var worker = WorkerId.From(self);
+            Guid running = Guid.NewGuid(), first = new(1, 0, 0, new byte[8]), second = new(2, 0, 0, new byte[8]);
+            void Add(Guid id, string title) => DeskSettings.WriteJson(Path.Combine(folder.FullName, $"{id:N}.queued"),
+                new TaskEntry(id, "digest", worker, new("queued"), Title: title));
+            DeskSettings.WriteJson(Path.Combine(folder.FullName, "active.json"),
+                new TaskEntry(running, "digest", worker, new("ready", Session: 7), Title: "运行中"));
+            using var form = new TaskForm(path, ledger, _ => { }, () => Task.FromResult(true),
+                () => Task.FromResult<ResidentStatus?>(null), (_, _) => Task.CompletedTask, (_, _, _) => Task.CompletedTask) { TopLevel = false };
+            host.Controls.Add(form);
+            form.Visible = true;
+            WaitForRefresh(form);
+            var list = Controls(form).OfType<ListView>().Single();
+            var stop = Controls(form).OfType<Button>().Single(b => b.AccessibleName == "停止任务");
+            string Status() => form.Controls.OfType<StatusStrip>().Single().Items[0].Text!;
+            string Rows() => string.Join("|", list.Items.Cast<ListViewItem>().Select(i => i.Text + "," + i.SubItems[2].Text));
+            Add(first, "甲");
+            Add(second, "乙");
+            Require(Shortcut(form, Keys.F5), "Refresh the queue");
+            WaitForRefresh(form);
+            Require(Rows() == "运行中,正在运行|甲,排队第 1 位|乙,排队第 2 位" && Status().Contains("2 项任务在排队") &&
+                list.SelectedIndices[0] == 0, "Queued tasks follow the running task. " + Rows());
+            list.Items[1].Selected = true;
+            string? question = null;
+            form.Confirm = (text, _) => { question = text; return true; };
+            Require(stop.Enabled && Shortcut(form, Keys.Alt | Keys.S), "A queued task can be stopped");
+            WaitForRefresh(form);
+            Require(question!.Contains("还在排队") && ledger.Current() is { Cancel: false } && ledger.Waiting().Single().Request == second &&
+                Rows() == "运行中,正在运行|乙,排队第 1 位|甲,用户已停止" && !stop.Enabled, "Only the chosen task leaves. " + Rows());
+            list.Items[1].Selected = true;
+            ledger.Update(running, _ => new("completed", true, "complete"));
+            Require(ledger.Advance(second, worker, "available") == "active", "The queued task starts");
+            _ = form.RefreshTask();
+            WaitForRefresh(form);
+            Require(Rows().StartsWith("乙,正在启动|") && list.SelectedIndices[0] == 0 && !Status().Contains("排队"),
+                "The selection follows a task out of the queue. " + Rows());
+            host.Controls.Remove(form);
+        }
+        finally { folder.Delete(true); }
+    }
+
     private static void CheckTasks(Panel host, string path)
     {
+        CheckQueuedTasks(host, path);
         CheckViewerSummary(host);
         CheckAssistKeys();
         string directory = Path.Combine(Path.GetTempPath(), "DeskTandem.TaskChecks." + Guid.NewGuid().ToString("N"));

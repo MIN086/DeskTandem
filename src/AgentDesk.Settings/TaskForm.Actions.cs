@@ -64,9 +64,10 @@ internal sealed partial class TaskForm
     {
         var id = Selected?.Id;
         await RefreshTask();
-        if (IsDisposed || live is not { } target || target.Id != id || !stop.Enabled) return;
+        if (IsDisposed || Selected is not { } target || target.Id != id || !stop.Enabled) return;
         string effect = target.Entry.View.Reused switch
         {
+            _ when target.Entry.View.Status == "queued" => "它还在排队，没有用过桌面。",
             true => "桌面交还后继续保留。",
             false => "一次性桌面会注销，其中未保存的工作会丢失。",
             null => "如果桌面被注销，其中未保存的工作会丢失。"

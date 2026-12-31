@@ -107,6 +107,7 @@ internal sealed class McpWorker(McpTasks tasks, WorkOrder order)
 
     private async Task<int> Execute()
     {
+        if (!await tasks.Turn(order.Request, order.Owner)) return 1;
         Progress("starting");
         using var cancel = new CancellationTokenSource();
         using var stop = new CancellationTokenSource();

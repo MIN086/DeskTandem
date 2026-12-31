@@ -124,6 +124,7 @@ internal static partial class Program
             catch (OperationCanceledException) { }
             Require(lost.Finish(1, true).Reason == "client_disconnected", "Login request records the disconnect");
             CheckViewerStop(tasks, active, entry).GetAwaiter().GetResult();
+            CheckQueue();
             CheckMcpTransport().GetAwaiter().GetResult();
             Console.WriteLine("MCP admission, privacy, task ownership, cancellation and crash detection passed.");
         }
@@ -132,6 +133,87 @@ internal static partial class Program
             File.Delete(active);
             File.Delete(archive);
             if (Directory.Exists(directory)) Directory.Delete(directory);
+        }
+    }
+
+    private static void CheckQueue()
+    {
+        var folder = Directory.CreateTempSubdirectory("DeskTandem.Queue.");
+        // Started after this process, so its task is behind ours although its id sorts first.
+        using var later = Process.Start(new ProcessStartInfo("cmd.exe", "/d /c set /p x=")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+        try
+        {
+            var tasks = new McpTasks(folder.FullName);
+            using var self = Process.GetCurrentProcess();
+            var worker = WorkerId.From(self);
+            var gone = worker with { Started = 0 };
+            string Queued(Guid id) => Path.Combine(folder.FullName, $"{id:N}.queued");
+            string active = Path.Combine(folder.FullName, "active.json");
+            static string Token(Guid id) => $"{id:N}.{new string('A', 64)}";
+            void Add(Guid id, WorkerId owner) => DeskSettings.WriteJson(Queued(id), new TaskEntry(id,
+                Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(Token(id)))), owner, new("queued")));
+            TaskView Read(Guid id) => tasks.Resolve(Token(id))!.View;
+            void Fill(string path, TaskEntry entry) => DeskSettings.WriteJson(path, entry);
+
+            Guid first = new(9, 0, 0, new byte[8]), second = new(1, 0, 0, new byte[8]), running = Guid.NewGuid();
+            Fill(active, new TaskEntry(running, "digest", worker, new("ready")));
+            Add(second, WorkerId.From(later));
+            Add(first, worker);
+            Require(Read(first) is { Status: "queued", Position: 1, Done: false } && Read(second).Position == 2 &&
+                tasks.Resolve(Token(first)[..^1] + "B") == null, "Queued tasks keep their order and need their own token");
+            Require(tasks.Advance(first, worker, "available") == "waiting", "Nobody passes the running task");
+            tasks.Update(running, _ => new("completed", true, "complete"));
+            Require(tasks.Availability(default).GetAwaiter().GetResult() == "busy" &&
+                tasks.Advance(second, worker, "available") == "waiting" && tasks.Advance(first, worker, "busy") == "next",
+                "A freed desktop goes to the first task in line, not to a newcomer");
+            Require(tasks.Advance(first, worker, "available") == "active" && Read(first) is { Status: "starting", Position: null } &&
+                tasks.Current() is { Began: not null } && !File.Exists(Queued(first)) && Read(second).Position == 1,
+                "The next task takes over and the line moves up");
+            Require(tasks.Advance(first, worker, "busy") == "active", "A task admitted directly does not wait");
+
+            Require(tasks.Resolve(Token(second), cancel: true)!.View is { Status: "cancelled", Done: true, Cleanup: "complete", Reason: null } &&
+                tasks.Advance(second, worker, "available") == "left" && Read(second).Status == "cancelled" &&
+                tasks.Current()!.Request == first, "Cancelling in the queue leaves the running task alone");
+            var stopped = Guid.NewGuid();
+            Add(stopped, worker);
+            Require(tasks.Stop(stopped) && Read(stopped).Reason == "stopped_by_user", "The user can stop a queued task");
+
+            var idle = Guid.NewGuid();
+            Add(idle, worker);
+            File.SetLastWriteTimeUtc(Queued(idle), DateTime.UtcNow - McpTasks.QueueIdle - TimeSpan.FromMinutes(1));
+            Read(idle);
+            Require(tasks.Advance(idle, worker, "busy") == "waiting", "Polling keeps the place");
+            File.SetLastWriteTimeUtc(Queued(idle), DateTime.UtcNow - McpTasks.QueueIdle - TimeSpan.FromMinutes(1));
+            Require(tasks.Advance(idle, worker, "busy") == "left" && Read(idle) is { Status: "failed", Reason: "idle_timeout" },
+                "A forgotten task leaves the queue");
+            var orphan = Guid.NewGuid();
+            Add(orphan, worker);
+            Require(tasks.Advance(orphan, gone, "busy") == "left" && Read(orphan) is { Status: "cancelled", Reason: "client_disconnected" },
+                "A closed client leaves the queue");
+            var dead = Guid.NewGuid();
+            Add(dead, gone);
+            Require(Read(dead) is { Status: "failed", Reason: "worker_lost", Cleanup: "complete" } && tasks.Waiting().Length == 0,
+                "A lost worker cannot block the queue");
+
+            var blocked = Guid.NewGuid();
+            Add(blocked, worker);
+            Fill(active, new TaskEntry(running, "digest", gone, new("ready")));
+            Require(tasks.Advance(blocked, worker, "busy") == "left" && Read(blocked) is { Done: true, Reason: "cleanup_required" },
+                "Queued agents learn that the desktop needs the user");
+
+            Fill(active, new TaskEntry(running, "digest", worker, new("ready")));
+            File.WriteAllText(Queued(Guid.NewGuid()), "{}");
+            for (int i = 0; i < McpTasks.QueueLimit; i++) Add(new Guid(i + 1, 1, 0, new byte[8]), worker);
+            Require(tasks.Start(new Guid(1, 1, 0, new byte[8]), true, default).GetAwaiter().GetResult() == (null, "duplicate_request") &&
+                tasks.Start(Guid.NewGuid(), true, default).GetAwaiter().GetResult() == (null, "busy") &&
+                tasks.Waiting().Length == McpTasks.QueueLimit, "A full queue refuses more tasks and a damaged record is skipped");
+        }
+        finally
+        {
+            later.StandardInput.Close();
+            later.WaitForExit(5000);
+            folder.Delete(true);
         }
     }
 
@@ -174,7 +256,6 @@ internal static partial class Program
             Require(result.IsError == true && result.StructuredContent?.GetProperty("error").GetString() == expected, name);
         }
         Reject("desktop_open", new { request_id = entry.Request }, "duplicate_request");
-        Reject("desktop_open", new { request_id = Guid.NewGuid() }, "busy");
         Reject("desktop_open", new { request_id = Guid.NewGuid(), reuse = true }, "invalid_arguments");
         Reject("desktop_windows", new { task_id = token }, "desktop_not_ready");
         Reject("desktop_release", new { task_id = token[..33] + new string('F', 64) }, "task_not_found");

@@ -51,7 +51,8 @@ internal static class Uninstall
                 {
                     Check(session);
                     folders.Add(session);
-                    foreach (var file in session.EnumerateFiles("*.json"))
+                    // Queued records left by a restart never had a desktop, so they are history as well.
+                    foreach (var file in session.EnumerateFiles("*.json").Concat(session.EnumerateFiles("*.queued")))
                     {
                         if (file.Name.Equals("active.json", StringComparison.OrdinalIgnoreCase)) return 1;
                         if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "N", out _)) continue;

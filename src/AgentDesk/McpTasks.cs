@@ -4,8 +4,9 @@ using System.Text;
 using System.Text.Json;
 
 // Help is the outcome of the agent's last help request: done, timeout or unavailable.
+// Position is the place of a queued task, 1 being next. It is counted when read, never stored.
 internal sealed record TaskView(string Status, bool Done = false, string Cleanup = "pending", string? Reason = null,
-    int? Session = null, bool? Reused = null, string? Help = null);
+    int? Session = null, bool? Reused = null, string? Help = null, int? Position = null);
 
 internal sealed record WorkerId(int Pid, long Started)
 {
@@ -25,10 +26,11 @@ internal sealed record WorkerId(int Pid, long Started)
 }
 
 // ByUser marks a stop by the local user, so the agent learns it should not simply retry.
+// Began is when a queued task got its turn.
 // Client is the name the MCP client gave; Actions and Failures summarize tool calls for the local history.
 internal sealed record TaskEntry(Guid Request, string Digest, WorkerId Worker, TaskView View, bool Cancel = false,
     bool ByUser = false, string? Client = null, int Actions = 0, TaskStep[]? Failures = null,
-    string? Title = null, TaskDesktop? Desktop = null);
+    string? Title = null, TaskDesktop? Desktop = null, DateTime? Began = null);
 internal sealed record TaskDesktop(int Session, bool Reused, string? Display, string? Channel = null, int Viewer = 0);
 internal sealed record TaskStep(DateTime Time, string Tool, string Error);
 internal sealed record WorkOrder(Guid Request, WorkerId Owner, bool NoPrompt, DesktopOptions? Options = null);
@@ -36,6 +38,8 @@ internal sealed record WorkOrder(Guid Request, WorkerId Owner, bool NoPrompt, De
 // All stdio clients in a Windows session share one atomic admission record. No lock spans an await.
 internal sealed class McpTasks
 {
+    internal const int QueueLimit = 16; // Each waiting task keeps one idle worker process.
+    internal static readonly TimeSpan QueueIdle = TimeSpan.FromMinutes(10);
     private static readonly int Session = Process.GetCurrentProcess().SessionId;
     private readonly string directory;
     private readonly string active;
@@ -48,6 +52,7 @@ internal sealed class McpTasks
     }
 
     private string History(Guid request) => Path.Combine(directory, $"{request:N}.json");
+    private string Queued(Guid request) => Path.Combine(directory, $"{request:N}.queued");
 
     private static T Locked<T>(Func<T> action)
     {
@@ -115,9 +120,85 @@ internal sealed class McpTasks
     private string? Conflict(Guid? request)
     {
         var entry = Active();
-        if (request != null && (entry?.Request == request || File.Exists(History(request.Value)))) return "duplicate_request";
-        return entry == null ? null : entry.View.Done ? "cleanup_required" : "busy";
+        if (request != null && (entry?.Request == request || File.Exists(History(request.Value)) ||
+            File.Exists(Queued(request.Value)))) return "duplicate_request";
+        return entry == null ? Waiting().Length > 0 ? "busy" : null : entry.View.Done ? "cleanup_required" : "busy";
     }
+
+    // Tasks waiting for the desktop, first come first served. The worker of each one moves it on.
+    internal TaskEntry[] Waiting() => Locked(() =>
+    {
+        var line = new List<TaskEntry>();
+        if (!Directory.Exists(directory)) return [];
+        foreach (string path in Directory.GetFiles(directory, "*.queued"))
+        {
+            TaskEntry? entry;
+            try { entry = Read(path); }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException) { continue; } // one bad record cannot block the rest
+            if (entry == null) continue;
+            if (entry.View.Done) Leave(entry, entry.View);
+            else if (!entry.Worker.Alive()) Leave(entry, new("failed", true, "complete", "worker_lost"));
+            else line.Add(entry);
+        }
+        return line.OrderBy(entry => entry.Worker.Started).ThenBy(entry => entry.Request)
+            .Select((entry, index) => entry with { View = entry.View with { Position = index + 1 } }).ToArray();
+    });
+
+    // A task that never got the desktop has nothing to clean up.
+    private TaskEntry Leave(TaskEntry entry, TaskView view)
+    {
+        entry = entry with { View = view };
+        DeskSettings.WriteJson(Queued(entry.Request), entry);
+        File.Move(Queued(entry.Request), History(entry.Request));
+        return entry;
+    }
+
+    // Waits in the task's own worker. True once the desktop is ours, false when the task left the queue.
+    internal async Task<bool> Turn(Guid request, WorkerId owner)
+    {
+        string state = "busy";
+        while (true)
+        {
+            try
+            {
+                string step = Advance(request, owner, state);
+                if (step is "active" or "left") return step == "active";
+                state = step == "next" ? await DesktopState(default) : "busy";
+                if (state is "available" or "cleanup_required") continue;
+            }
+            // Records can be locked briefly and a desktop that is closing may not answer. Try again.
+            catch (Exception)
+            {
+                state = "busy";
+                if (!owner.Alive()) return false;
+            }
+            await Task.Delay(500);
+        }
+    }
+
+    // state is what the caller last read for the desktop. Only the first task in line may use it.
+    internal string Advance(Guid request, WorkerId owner, string state) => Locked(() =>
+    {
+        var current = Active();
+        if (current?.Request == request) return "active";
+        var line = Waiting();
+        var entry = line.FirstOrDefault(item => item.Request == request);
+        if (entry == null) return "left";
+        string? end = !owner.Alive() ? "client_disconnected"
+            : current is { View.Done: true } || state == "cleanup_required" ? "cleanup_required"
+            // An agent that forgot this task must not hold up the others when its turn comes.
+            : DateTime.UtcNow - File.GetLastWriteTimeUtc(Queued(request)) > QueueIdle ? "idle_timeout" : null;
+        if (end != null)
+        {
+            Leave(entry, new(end == "client_disconnected" ? "cancelled" : "failed", true, "complete", end));
+            return "left";
+        }
+        if (current != null || line[0].Request != request) return "waiting";
+        if (state != "available") return "next";
+        File.Move(Queued(request), active);
+        Save(entry with { View = new("starting"), Began = DateTime.UtcNow });
+        return "active";
+    });
 
     private static async Task<string> DesktopState(CancellationToken ct)
     {
@@ -141,13 +222,13 @@ internal sealed class McpTasks
     internal async Task<(string? Token, string? Error)> Start(Guid id, bool noPrompt, CancellationToken ct,
         DesktopOptions? options = null, string? client = null, string? title = null)
     {
-        if (Locked(() => Conflict(id)) is string conflict) return (null, conflict);
-        var state = await DesktopState(ct);
-        if (state != "available") return (null, state);
+        var state = Locked(() => Conflict(id)) ?? await DesktopState(ct);
+        if (state is not ("available" or "busy")) return (null, state);
         return Locked<(string?, string?)>(() =>
         {
             ct.ThrowIfCancellationRequested();
-            if (Conflict(id) is string error) return (null, error);
+            state = Conflict(id) ?? state;
+            if (state is not ("available" or "busy") || Waiting().Length >= QueueLimit) return (null, state);
             string token = $"{id:N}.{Convert.ToHexString(RandomNumberGenerator.GetBytes(32))}";
             using var self = Process.GetCurrentProcess();
             var order = new WorkOrder(id, WorkerId.From(self), noPrompt, options);
@@ -159,7 +240,9 @@ internal sealed class McpTasks
             using var worker = Process.Start(info) ?? throw new IOException();
             using var input = worker.StandardInput;
             // The worker waits for this private pipe. It cannot start login before admission is durable.
-            Save(new TaskEntry(id, Digest(token), WorkerId.From(worker), new("starting"), Client: Clean(client), Title: Clean(title)));
+            var entry = new TaskEntry(id, Digest(token), WorkerId.From(worker), new("starting"), Client: Clean(client), Title: Clean(title));
+            if (state == "available") Save(entry);
+            else DeskSettings.WriteJson(Queued(id), entry with { View = new("queued") });
             input.WriteLine(JsonSerializer.Serialize(order));
             return (token, null);
         });
@@ -185,7 +268,8 @@ internal sealed class McpTasks
         if (token.Length != 97 || token[32] != '.' || !Guid.TryParseExact(token.AsSpan(0, 32), "N", out var request))
             return null;
         var entry = Active();
-        if (entry?.Request != request)
+        if (entry?.Request != request) entry = Waiting().FirstOrDefault(item => item.Request == request);
+        if (entry == null)
         {
             // Keep the replay marker even after the result capability expires.
             string path = History(request);
@@ -193,6 +277,12 @@ internal sealed class McpTasks
             entry = Read(path);
         }
         if (entry == null || entry.Request != request || entry.Digest != Digest(token)) return null;
+        if (entry.View.Status == "queued")
+        {
+            // The file time tells the worker that the agent still wants this task.
+            try { File.SetLastWriteTimeUtc(Queued(request), DateTime.UtcNow); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // the next poll repeats it
+        }
         if (cancel && Cancellable(entry)) entry = Cancelled(entry, false);
         return entry;
     });
@@ -240,12 +330,14 @@ internal sealed class McpTasks
 
     internal static bool Cancellable(TaskEntry entry) => !entry.View.Done && !entry.Cancel && entry.View.Status != "cleaning_up";
 
-    private TaskEntry Cancelled(TaskEntry entry, bool byUser) =>
-        Save(entry with { Cancel = true, ByUser = byUser, View = entry.View with { Status = "cancelling" } });
+    private TaskEntry Cancelled(TaskEntry entry, bool byUser) => entry.View.Status == "queued"
+        ? Leave(entry with { Cancel = true, ByUser = byUser }, new("cancelled", true, "complete", byUser ? "stopped_by_user" : null))
+        : Save(entry with { Cancel = true, ByUser = byUser, View = entry.View with { Status = "cancelling" } });
 
     // The local user may stop any task of this Windows session, as its agent can with the token.
     internal bool Stop(Guid request) => Locked(() =>
-        Active() is { } entry && entry.Request == request && Cancellable(entry) && Cancelled(entry, true) != null);
+        (Active() is { } current && current.Request == request ? current : Waiting().FirstOrDefault(item => item.Request == request))
+            is { } entry && Cancellable(entry) && Cancelled(entry, true) != null);
 
     internal TaskEntry? Current() => Locked(Active);
 
