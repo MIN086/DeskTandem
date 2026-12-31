@@ -202,6 +202,7 @@ internal static partial class Program
             CancellationToken.None)).GetAwaiter().GetResult();
         Require(status != "状态未知", "Probe reads desktop_status from a real stdio server");
         CheckCmdClient();
+        CheckCodexConfig();
         CheckAgentPage(host, path, installed);
         Console.WriteLine("Agent detection, registration commands, probe and agent switches passed.");
     }
@@ -229,6 +230,64 @@ internal static partial class Program
             var lines = File.ReadAllLines(output);
             Require(lines[0].Trim() == "mcp remove \"old & desk\"" && !File.Exists(marker), "Quoted names stay literal");
             Require(lines.Length == 1, "A client in a project folder does not run that folder's programs");
+        }
+        finally { folder.Delete(true); }
+    }
+
+    // ChatGPT and MyCodex bring no command line, so the shared config.toml is edited directly.
+    private static void CheckCodexConfig()
+    {
+        AgentEntry entry = new("desktandem", @"C:\Users\O'Brien\DeskTandem.exe", ["mcp", "--desktop"]);
+        const string table = "[mcp_servers.desktandem]\ncommand = \"C:\\\\Users\\\\O'Brien\\\\DeskTandem.exe\"\nargs = [\"mcp\", \"--desktop\"]\n";
+        Require(CodexConfig.Edit("", entry, true) == table, "New Codex config");
+        foreach (string text in new[] { "model = \"x\"\n", "model = \"x\"\r\n\r\n[tui]\r\na = 1\r\n", "\uFEFF# 注释\n[mcp_servers]\n[mcp_servers.other]\ncommand = \"a\"\n",
+            "mcp_servers.other.command = \"a\"\n", "note = \"\"\"\n[mcp_servers.fake]\ndesktandem = 1\n\"\"\"\nb = '#'\n" })
+        {
+            string added = CodexConfig.Edit(text, entry, true);
+            string line = text.Contains("\r\n") ? "\r\n" : "\n";
+            Require(added == text + line + table.Replace("\n", line) && CodexConfig.Edit(added, entry, false) == text,
+                "Adding and removing leaves the rest of the Codex config unchanged");
+        }
+        Require(CodexConfig.Edit("a = 1", entry, true) == "a = 1\n\n" + table, "A last line without a line break stays separate");
+        Require(CodexConfig.Edit("a = 1\n\n" + table + "enabled_tools = [\n  \"x\", # ]\n]\n# inside\nenabled = true\n\n[mcp_servers.desktandem.tools.desktop_open]\n" +
+            "approval_mode = \"approve\"\n\n# keep\n[[hooks.stop]] # keep\nb = 2\n[mcp_servers.desktandem2]\ncommand = \"b\"\n", entry, false) ==
+            "a = 1\n\n# keep\n[[hooks.stop]] # keep\nb = 2\n[mcp_servers.desktandem2]\ncommand = \"b\"\n", "Removal takes sub-tables only");
+        foreach (string text in new[] { "mcp_servers = { other = { command = \"a\" } }\n", "mcp_servers.desktandem.command = \"a\"\n",
+            "[mcp_servers]\ndesktandem = { command = \"a\" }\n", "[\"mcp_servers\".desktandem]\ncommand = \"a\"\n", "a = \"\"\"\nopen\n" })
+        {
+            try { CodexConfig.Edit(text, entry, true); }
+            catch (InvalidOperationException) { continue; }
+            throw new InvalidOperationException("Unsafe Codex config edited: " + text);
+        }
+
+        var folder = Directory.CreateTempSubdirectory("DeskTandem.Codex.");
+        try
+        {
+            string config = Path.Combine(folder.FullName, "config.toml");
+            AgentClient Read() => AgentClients.ReadCodex(folder.FullName, null);
+            void Change(bool register, bool installationOnly = false) => AgentClients.Change(Read(), register, Read,
+                (_, _, _, _) => throw new InvalidOperationException("No command line to run"), CancellationToken.None, installationOnly)
+                .GetAwaiter().GetResult();
+            Require(!AgentClients.ReadCodex(folder.FullName + ".missing", null).CanChange &&
+                !AgentClients.ReadCodex(folder.FullName, "codex.exe").Direct && Read() is { CanChange: true, Entries: null },
+                "A Codex folder is enough to register");
+            var fresh = AgentClients.Check([Read()], (_, _) => Task.FromResult(""), CancellationToken.None).GetAwaiter().GetResult()[0];
+            Require(fresh.Text.Split(Environment.NewLine).SequenceEqual(["Codex：未接入。", $"未找到 Codex 命令行，注册时会直接写入 {config}。"]),
+                "Direct registration is explained");
+            Change(true);
+            Require(Read().Ours is [{ FromInstallation: true, Enabled: true }] && folder.GetFiles().Length == 1, "Direct registration");
+            const string other = "model = \"x\"\n\n[mcp_servers.old]\ncommand = 'C:\\Old\\DeskTandem.exe'\nargs = [\"mcp\", \"--desktop\"]\nenabled = false\n";
+            File.WriteAllText(config, other);
+            Change(true);
+            Require(Read().Entries is [{ Name: "desktandem", FromInstallation: true }] &&
+                folder.GetFiles("config.toml.*.bak").Any(f => File.ReadAllText(f.FullName) == other) && folder.GetFiles("*.tmp").Length == 0,
+                "Direct repair keeps a backup");
+            Change(false, installationOnly: true);
+            Require(File.ReadAllText(config) == "model = \"x\"\n", "Uninstall removes a direct registration");
+            File.WriteAllText(config, "mcp_servers = {}\n");
+            try { Change(true); }
+            catch (InvalidOperationException) { }
+            Require(File.ReadAllText(config) == "mcp_servers = {}\n", "A refused config stays untouched");
         }
         finally { folder.Delete(true); }
     }
@@ -279,7 +338,7 @@ internal static partial class Program
             question!.Contains(installed) && question.Contains("其他 MCP 服务不受影响"), "Declined removal reverts the switch");
         answer = true;
         Require(Shortcut(form, Keys.Alt | Keys.X) && !switches[0].Checked && changes[^1] == "Codex False" &&
-            text[0].Text.StartsWith("已取消注册，重启 Codex 后生效。"), "Confirmed removal");
+            text[0].Text.StartsWith("已取消注册，重启 ChatGPT、MyCodex 等使用 Codex 的程序后生效。"), "Confirmed removal");
         changeFailure = new InvalidOperationException("denied");
         Require(Shortcut(form, Keys.Alt | Keys.X) && !switches[0].Checked && text[0].Text.StartsWith("注册失败。denied"),
             "Failed registration reverts the switch");

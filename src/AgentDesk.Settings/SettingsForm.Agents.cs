@@ -154,7 +154,8 @@ internal sealed partial class SettingsForm
             try
             {
                 await changeAgent(client, register, CancellationToken.None);
-                notes[i] = $"{(register ? "已注册" : "已取消注册")}，重启 {client.Name} 后生效。";
+                string host = client.Name == AgentClients.Codex ? "ChatGPT、MyCodex 等使用 Codex 的程序" : client.Name + " ";
+                notes[i] = $"{(register ? "已注册" : "已取消注册")}，重启 {host}后生效。";
             }
             catch (Exception ex)
             {

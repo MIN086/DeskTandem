@@ -16,9 +16,11 @@ internal sealed record AgentEntry(string Name, string Command, string[] Args, bo
 }
 
 // Entries is null when the config file is missing (Error null) or unreadable (Error set).
-internal sealed record AgentClient(string Name, string ConfigPath, AgentEntry[]? Entries, string? Error = null, string? Cli = null)
+// Direct means there is no command line, but the config file can be edited in its place.
+internal sealed record AgentClient(string Name, string ConfigPath, AgentEntry[]? Entries, string? Error = null, string? Cli = null,
+    bool Direct = false)
 {
-    internal bool CanChange => Cli != null && Error == null;
+    internal bool CanChange => (Cli != null || Direct) && Error == null;
     internal AgentEntry[] Ours => Entries?.Where(e => e.IsDeskTandem).ToArray() ?? [];
     internal AgentEntry? Conflict => Entries?.FirstOrDefault(e => !e.IsDeskTandem &&
         string.Equals(e.Name, AgentClients.ServerName, StringComparison.OrdinalIgnoreCase));
@@ -27,7 +29,8 @@ internal sealed record AgentClient(string Name, string ConfigPath, AgentEntry[]?
 internal sealed record AgentStatus(AgentClient Client, bool Registered, bool NeedsRepair, string Text);
 
 // Reads each client's own MCP config. Changes go through the client's own `mcp add` and `mcp remove` commands,
-// which own the file format and any locking; a probe only asks a registered server for desktop_status.
+// which own the file format and any locking, or through CodexConfig when Codex has no command line.
+// A probe only asks a registered server for desktop_status.
 internal static class AgentClients
 {
     internal const string ServerName = "desktandem";
@@ -44,13 +47,16 @@ internal static class AgentClients
         string legacy = Path.Combine(Home, ".gemini", "antigravity", "mcp_config.json");
         return
         [
-            Load(Codex, Path.Combine(Env("CODEX_HOME") ?? Path.Combine(Home, ".codex"), "config.toml"), ParseCodex, FindCli("codex")),
+            ReadCodex(Env("CODEX_HOME") ?? Path.Combine(Home, ".codex"), FindCli("codex")),
             Load(Claude, Path.Combine(Env("CLAUDE_CONFIG_DIR") ?? Home, ".claude.json"), text => ParseJson(text, true, ProjectFile),
                 FindCli("claude", Path.Combine(Home, ".local", "bin"), ClaudeDesktop())),
             Load(Antigravity, !File.Exists(antigravity) && File.Exists(legacy) ? legacy : antigravity, text => ParseJson(text, false),
                 FindCli("agy"))
         ];
     }
+
+    internal static AgentClient ReadCodex(string home, string? cli) =>
+        Load(Codex, Path.Combine(home, "config.toml"), ParseCodex, cli) with { Direct = cli == null && Directory.Exists(home) };
 
     private static AgentClient Load(string name, string path, Func<string, AgentEntry[]> parse, string? cli)
     {
@@ -148,7 +154,7 @@ internal static class AgentClients
     }
 
     // TOML basic strings share JSON's escapes for everything a path or argument needs.
-    private static string Unquote(string value) => value[0] switch
+    internal static string Unquote(string value) => value[0] switch
     {
         '\'' => value[1..^1],
         '"' => JsonSerializer.Deserialize<string>(value)!,
@@ -252,7 +258,7 @@ internal static class AgentClients
         var ours = client.Ours;
         bool healthy = false;
         if (client.Error != null) lines.Add($"{client.Name}：无法读取配置 {client.ConfigPath}。{client.Error}");
-        else if (client.Entries == null) lines.Add(client.Cli == null ? $"{client.Name}：未安装。" : $"{client.Name}：未接入。");
+        else if (client.Entries == null) lines.Add(client.CanChange ? $"{client.Name}：未接入。" : $"{client.Name}：未安装。");
         else
         {
             lines.Add(ours.Length switch
@@ -270,8 +276,10 @@ internal static class AgentClients
             if (client.Conflict is { } other)
                 lines.Add(other.Command.Length == 0 ? $"同名配置 {other.Title} 已被其他服务占用，请先在 {client.Name} 中处理。"
                     : $"同名配置 {other.Name} 指向其他程序 {other.Command}，需要先在 {client.Name} 中处理。");
-            if (client.Cli == null) lines.Add($"未找到 {client.Name} 命令行，无法在这里注册或取消。");
+            if (!client.CanChange) lines.Add($"未找到 {client.Name} 命令行，无法在这里注册或取消。");
         }
+        if (client is { Direct: true, CanChange: true } && ours.Length == 0)
+            lines.Add($"未找到 {client.Name} 命令行，注册时会直接写入 {client.ConfigPath}。");
         return new(client, ours.Length > 0, ours.Length > 0 && !healthy, string.Join(Environment.NewLine, lines));
     }
 
@@ -374,11 +382,16 @@ internal static class AgentClients
 
         Task Command(AgentEntry entry, bool add, CancellationToken token)
         {
+            if (client.Cli == null)
+            {
+                CodexConfig.Write(client.ConfigPath, entry, add);
+                return Task.CompletedTask;
+            }
             string scope = entry.Scope == null ? "user" : entry.Shared ? "project" : "local";
             string[] option = client.Name == Claude ? ["--scope", scope] : [];
             string[] args = add ? ["mcp", "add", .. option, entry.Name, "--", entry.Command, .. entry.Args]
                 : ["mcp", "remove", entry.Name, .. option];
-            return run(client.Cli!, args, entry.Scope, token);
+            return run(client.Cli, args, entry.Scope, token);
         }
 
         async Task Remove(AgentEntry entry)

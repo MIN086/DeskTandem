@@ -28,7 +28,7 @@ internal static class AgentSkill
     // Codex and Antigravity share one folder; Claude Code reads only its own.
     internal static SkillPlace[] Read(IEnumerable<AgentClient> clients, string home, string? claude)
     {
-        var present = clients.Where(c => c.Cli != null || c.Entries != null || c.Error != null).Select(c => c.Name).ToArray();
+        var present = clients.Where(c => c.Cli != null || c.Direct || c.Entries != null || c.Error != null).Select(c => c.Name).ToArray();
         SkillPlace Place(string root, params string[] users)
         {
             var found = users.Intersect(present).ToArray();
